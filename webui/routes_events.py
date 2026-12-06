@@ -29,7 +29,11 @@ async def track_events(request: Request, track_id: str) -> StreamingResponse:
     # Subscribe first, then read the snapshot: any event published between the two
     # steps stays queued instead of being lost.
     queue = jobs.subscribe(track_id)
-    track = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
+    try:
+        track = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
+    except Exception as exc:
+        jobs.unsubscribe(track_id, queue)
+        raise HTTPException(status_code=500, detail=f"读取作品失败：{exc}") from exc
     if track is None:
         jobs.unsubscribe(track_id, queue)
         raise HTTPException(status_code=404, detail="作品不存在")
@@ -42,7 +46,13 @@ async def track_events(request: Request, track_id: str) -> StreamingResponse:
             if track["status"] in {store.STATUS_SUCCEEDED, store.STATUS_FAILED}:
                 yield _sse({"type": "close"})
                 return
-            if track["status"] == store.STATUS_RUNNING and not jobs.is_running(track_id):
+            # Re-read live state: the snapshot above may already be stale.
+            live = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
+            if (
+                live is not None
+                and live["status"] in {store.STATUS_RUNNING, store.STATUS_QUEUED}
+                and not jobs.is_running(track_id)
+            ):
                 # Orphaned row: the backend task is gone (restart/crash), so no
                 # event will ever arrive. Fail it instead of pinging forever.
                 await asyncio.to_thread(
@@ -51,7 +61,7 @@ async def track_events(request: Request, track_id: str) -> StreamingResponse:
                 )
                 latest = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
                 yield _sse({"type": "error", "message": "任务已中断，请重新生成"})
-                yield _sse({"type": "snapshot", "track": serialize_track(latest or track)})
+                yield _sse({"type": "snapshot", "track": serialize_track(latest or live)})
                 yield _sse({"type": "close"})
                 return
             while True:

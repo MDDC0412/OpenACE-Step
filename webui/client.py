@@ -90,7 +90,7 @@ class AceStepClient:
             raise BackendError(f"后端未返回可用的音频路径：{file_path!r}")
         try:
             if file_path.startswith("http"):
-                async with httpx.AsyncClient(timeout=120.0) as external:
+                async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as external:
                     response = await external.get(file_path)
             else:
                 response = await self._client.get(f"{self._settings.backend_base}{file_path}")

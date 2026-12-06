@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import sqlite3
 import logging
-from typing import Any
+from typing import Any, Callable
 
 from webui import store
 from webui.audio import save_audio
@@ -46,6 +46,7 @@ async def save_result(
     index: int,
     item: dict[str, Any],
     audio_format: str,
+    on_pending: Callable[[str, bool], None] | None = None,
 ) -> tuple[str, str | None]:
     """Download and store one result file.
 
@@ -63,9 +64,14 @@ async def save_result(
     target_id = track["id"]
     try:
         if index > 0:
-            target_id = await asyncio.to_thread(
-                store.insert_track, settings.db_path, sibling_values(track, index)
-            )
+            # Pre-generate the id so a failed insert cannot be attributed to the
+            # (already succeeded) primary track.
+            target_id = store.new_track_id()
+            values = sibling_values(track, index)
+            values["id"] = target_id
+            await asyncio.to_thread(store.insert_track, settings.db_path, values)
+            if on_pending is not None:
+                on_pending(target_id, True)
         payload = await client.download(str(item.get("file") or ""))
         if await asyncio.to_thread(store.get_track, settings.db_path, target_id) is None:
             logger.info("track %s deleted during download, dropping result", target_id)
@@ -80,9 +86,13 @@ async def save_result(
             audio_format=audio_format,
             error=None,
         )
+        if on_pending is not None:
+            on_pending(target_id, False)
         return target_id, None
     except asyncio.CancelledError:
         raise
     except (BackendError, OSError, ValueError, sqlite3.Error) as exc:
         logger.warning("failed to store result %d for %s: %s", index, track["id"], exc)
+        if on_pending is not None:
+            on_pending(target_id, False)
         return target_id, str(exc)

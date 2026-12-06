@@ -36,6 +36,9 @@ class JobManager:
         self._client = client
         self._subscribers: dict[str, set[asyncio.Queue]] = {}
         self._tasks: dict[str, asyncio.Task] = {}
+        # Sibling rows exist briefly before their own task is registered; treat
+        # them as alive so the SSE orphan healer does not kill them mid-write.
+        self._pending: set[str] = set()
 
     # ---------------------------------------------------------------- events
     def subscribe(self, track_id: str) -> asyncio.Queue:
@@ -67,8 +70,16 @@ class JobManager:
                 logger.warning("dropped event %s for track %s", event.get("type"), track_id)
 
     def is_running(self, track_id: str) -> bool:
-        """Return whether a polling task currently exists for ``track_id``."""
-        return track_id in self._tasks
+        """Return whether ``track_id`` still has work in flight."""
+        return track_id in self._tasks or track_id in self._pending
+
+    def mark_pending(self, track_id: str) -> None:
+        """Mark a sibling row as in-flight until it is stored or failed."""
+        self._pending.add(track_id)
+
+    def clear_pending(self, track_id: str) -> None:
+        """Drop the in-flight marker for a sibling row."""
+        self._pending.discard(track_id)
 
     # ------------------------------------------------------------- lifecycle
     async def submit(self, track_id: str, payload: dict[str, Any]) -> str:
@@ -81,8 +92,12 @@ class JobManager:
             )
         except Exception:
             # The backend task is already running but our row is unusable; mark it
-            # failed so the frontend does not wait forever on a queued row.
-            await self._fail(track_id, "提交成功但本地记录失败，请重试")
+            # failed so the frontend does not wait forever on a queued row. If the
+            # database itself is broken, keep the original error instead of masking it.
+            try:
+                await self._fail(track_id, "提交成功但本地记录失败，请重试")
+            except Exception:  # noqa: BLE001
+                logger.exception("failed to mark %s as failed", track_id)
             raise
         self._publish(track_id, {"type": "status", "status": STATUS_RUNNING, "task_id": task_id})
         task = asyncio.create_task(self._poll(track_id, task_id))
@@ -171,8 +186,16 @@ class JobManager:
         params = json.loads(track.get("params_json") or "{}")
         audio_format = normalize_format(params.get("audio_format"))
         for index, item in enumerate(files):
+            def _on_pending(sibling_id: str, alive: bool) -> None:
+                """Track sibling rows that exist but are still being written."""
+                if alive:
+                    self.mark_pending(sibling_id)
+                else:
+                    self.clear_pending(sibling_id)
+
             target_id, error = await persist.save_result(
-                self._settings, self._client, track, index, item, audio_format
+                self._settings, self._client, track, index, item, audio_format,
+                on_pending=_on_pending,
             )
             if error is not None:
                 await self._fail(target_id, error)

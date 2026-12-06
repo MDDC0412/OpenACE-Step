@@ -35,15 +35,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Prepare database, backend client and job manager for the app lifetime."""
     settings = get_settings()
     store.init_db(settings.db_path)
-    client = AceStepClient(settings)
     app.state.settings = settings
+    client = AceStepClient(settings)
     app.state.client = client
     app.state.jobs = JobManager(settings, client)
     try:
         yield
     finally:
-        await app.state.jobs.shutdown()
-        await client.aclose()
+        try:
+            await app.state.jobs.shutdown()
+        finally:
+            await client.aclose()
 
 
 def create_app() -> FastAPI:
