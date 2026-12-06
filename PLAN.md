@@ -10,7 +10,7 @@
 
 | 阶段 | 主题 | 预估 | 依赖 | 交付物 |
 |---|---|---|---|---|
-| **P0** | 环境与仓库 | 0.5 天 | — | conda 环境、后端能出歌、git 仓库、ocr 可用 |
+| **P0** | 环境与仓库 | ✅ 完成 | — | conda 环境、后端能出歌、git 仓库、ocr 可用 |
 | **P1** | 桥接层核心 | 1 天 | P0 | `webui/` 可提交任务并落盘音频 |
 | **P2** | 前端骨架 + 视觉 | 1.5 天 | P0 | 三栏 UI 静态还原 + 播放器壳 |
 | **P3** | 创作主流程 | 2 天 | P1,P2 | 灵感/自定义 → 出歌 → 播放（完整闭环） |
@@ -37,12 +37,22 @@
 7. 删除 `.venv`（conda 环境验证通过之后）并清理 uv 缓存
 
 ### 验收
-- [ ] `python -m acestep.api_server ...` 启动，`curl :8001/health` 返回 ok
-- [ ] `curl :8001/v1/models` 列出 `acestep-v15-turbo`
-- [ ] 脚本调用 `release_task` → 轮询 → 下载得到一个可播放 mp3（≥20 秒）
-- [ ] `ocr --version` 可用；对一处试探性改动能跑出 review 报告
-- [ ] `git log` 有上游快照提交 + 基础设施提交
-- [ ] 磁盘：`checkpoints/` 约 10GB，无 `.venv` 残留
+- [x] `python webui/backend_launch.py ...` 启动，`curl :8001/health` 返回 ok
+- [x] `curl :8001/v1/models` 能列出已加载的 `acestep/acestep-v15-turbo`
+- [x] 脚本调用 `release_task` → 轮询 → 下载得到一个可播放 mp3（实测 20s 音频 / 6.3s 出歌）
+- [x] `ocr` 可用；对 P0 改动跑出 review 报告（4 条 low，已修复）
+- [x] `git log` 有上游快照提交 + 基础设施提交 + P0 提交
+- [x] 磁盘：`checkpoints/` 9.4GB，`.venv` 已删除（释放 9.2GB）
+
+### 实施记录（P0 实测）
+| 项 | 结果 |
+|---|---|
+| conda 环境 | `env/`（Python 3.12.16），torch 2.7.1+cu128，CUDA 可用，RTX 3060 识别正常 |
+| gradio | **未安装**，`acestep.api_server` 仍可导入（42 路由）→ 无头方案成立 |
+| 模型 | ModelScope 下载 9.4GB（含未使用的 1.7B LM） |
+| 后端 | `webui/backend_launch.py` 注入 `int8_weight_only`；显存 4.4GB/6GB |
+| 性能 | 20s 音频约 6.2–6.3s；连续 4 次生成稳定 |
+| 阻塞问题 | ① `OFFLOAD_DIT_TO_CPU=true` 第二次生成崩溃（c10.dll 0xC0000005）→ 关闭；② 无 INT8 时 VAE 只能 CPU 解码（500s+）→ 启动器注入量化；③ 缺 ffmpeg 导致 mp3 导出失败 → 便携版放进 `tools/` |
 
 ### 风险
 - torch cu128 下载慢（约 2.7GB）→ 失败就重试或换镜像
@@ -218,7 +228,7 @@
 
 ## 里程碑状态
 
-- [ ] P0 环境与仓库
+- [x] P0 环境与仓库
 - [ ] P1 桥接层核心
 - [ ] P2 前端骨架与视觉
 - [ ] P3 创作主流程

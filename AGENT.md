@@ -5,6 +5,18 @@
 
 ---
 
+## 0. 协作原则（优先级最高）
+
+1. **不清楚就问，禁止擅自开工。** 需求有歧义、信息缺失、或存在多种合理解法时，先提方案/选项让用户选择，得到确认后再动手。
+2. **鼓励提问，也鼓励质疑。** 用户的专业度不是前提，代理有义务指出不合理之处：
+   - 如果需求自相矛盾（例如「左右脑互博」）、技术上不可行、或与既有约束冲突，**必须明确提出反对**，说明原因，并给出替代方案；
+   - 不要为了顺从用户而写出明知有问题的实现；也不要在没有得到确认时「替用户做决定」。
+3. **任何「猜测」都要显式声明。** 例如「我假设配色取截图像素值」，并给出验证途径。
+4. 交付前自查：这个决定是用户要求的，还是我自己假设的？如果是假设，是否已经得到确认？
+5. 遇到需要用户提供的东西（API Key、账号、外部服务、审美偏好），**直接问**，不要编造或拿近似的配置凑数。
+
+---
+
 ## 1. 项目是什么
 
 把 **ACE-Step 1.5**（开源音乐生成模型，MIT）在本地 6GB 显存的 Windows 机器上跑起来，
@@ -54,7 +66,8 @@ D:\OpenACE-Step\
 │   ├── library.db               #   SQLite 作品库
 │   └── audio\                   #   生成/上传音频，按 YYYY-MM-DD 分目录
 ├── webui\                       # ★我们的桥接服务（FastAPI）
-│   ├── server.py                #   app 组装 + 静态托管
+│   ├── backend_launch.py        #   ★无头后端启动器：注入 INT8 量化后启动上游 API（P0 已完成）
+│   ├── server.py                #   app 组装 + 静态托管（P1）
 │   ├── config.py                #   .env 读取与 Settings
 │   ├── client.py                #   ACE-Step :8001 客户端（release_task/query_result/v1/audio）
 │   ├── jobs.py                  #   任务提交、轮询、SSE 进度广播
@@ -110,6 +123,9 @@ D:\OpenACE-Step\
 ## 5. 视觉规范（取自 acemusic.ai/create 截图实采样）
 
 深色、纯黑底、大圆角、单色强调蓝。**所有色值只写在 `studio/src/styles/tokens.css`**，组件里禁止硬编码颜色。
+
+> 色值来源：对用户提供的 acemusic.ai/create 截图做**逐像素采样**得出（官方 `/create/` 未登录会跳 `/signup/`）。
+> 如需核对官方最新样式：用 computer-use 工具在已登录的浏览器里打开该页面取计算样式；**拿不到或存在歧义时直接问用户**，不要自行发挥。
 
 | Token | 值 | 用途 |
 |---|---|---|
@@ -168,9 +184,10 @@ D:\OpenACE-Step\
 :: 环境
 conda activate D:\OpenACE-Step\env
 
-:: 后端（无头推理服务）
+:: 后端（无头推理服务，带 INT8 量化；也可直接双击 start_backend.cmd）
 cd /d D:\OpenACE-Step
-python -m acestep.api_server --host 127.0.0.1 --port 8001 --download-source modelscope
+set "PATH=D:\OpenACE-Step\tools\ffmpeg\bin;%PATH%"
+python webui\backend_launch.py --host 127.0.0.1 --port 8001
 
 :: 桥接（开发时加 --reload）
 cd /d D:\OpenACE-Step\webui
@@ -191,6 +208,32 @@ python selftest.py
 curl http://127.0.0.1:8001/health
 curl http://127.0.0.1:8001/v1/models
 ```
+
+### 网络与代理（重要）
+
+本机代理端口 **7890**（HTTP/HTTPS）。**直连失败时一律走代理**，不要在没有网络的情况下反复重试或改用其他镜像。
+
+```cmd
+:: 命令行临时启用（当前窗口有效）
+set HTTP_PROXY=http://127.0.0.1:7890
+set HTTPS_PROXY=http://127.0.0.1:7890
+set NO_PROXY=127.0.0.1,localhost,::1
+
+:: pip
+pip install --proxy http://127.0.0.1:7890 -r requirements-headless.txt
+
+:: git
+git -c http.proxy=http://127.0.0.1:7890 clone <url>
+
+:: 下载模型（huggingface / modelscope 都认这两个变量）
+set HTTP_PROXY=http://127.0.0.1:7890
+set HTTPS_PROXY=http://127.0.0.1:7890
+```
+
+注意事项：
+- **必须同时设 `NO_PROXY=127.0.0.1,localhost`**，否则桥接层访问本机 `:8001` 会被代理拦掉。
+- 上游 `acestep_v15_pipeline.py`（Gradio 入口）会主动清空 proxy 变量；我们走的是 `acestep.api_server`，**不受影响**，但排查网络问题时不要被该行为误导。
+- 代理只解决「访问外网」；本机服务之间永远直连。
 
 ---
 
@@ -227,7 +270,10 @@ chore(env): 生成 requirements-headless.txt
 
 审查工具：**aliocr** = `alibaba/open-code-review`，CLI 名为 `ocr`。
 
-1. **一次性准备**（阶段 0 完成）
+> 本机现状：`ocr v1.14.9` **已安装并已配置 provider**（配置在 `%USERPROFILE%\.opencodereview\config.json`），直接可用，无需重装。
+> ⚠️ 该配置**只服务于代码审查**；其中的 Base URL / API Key **禁止**被当作本项目业务 LLM 的配置复用。
+
+1. **一次性准备**（阶段 0 完成，本机已完成）
    ```cmd
    npm install -g @alibaba-group/open-code-review
    ocr config provider      :: 选 OpenAI 兼容 provider，填 Base URL / API Key / 模型
@@ -251,6 +297,7 @@ chore(env): 生成 requirements-headless.txt
 ## 10. 安全与隐私
 
 - `.env` 永不入库；`.env.example.local` 只放占位符
+- **业务 LLM 的 Base URL / Key / 模型名由用户提供**，只写入 `.env`；代理不得自行猜测、拼接或从其他工具（如 `ocr` 的 `config.json`）复制凭据
 - LLM API Key 只在桥接层使用，**不下发给前端**
 - 用户上传的音频只存本机 `data/`，不外传任何第三方（除用户自己配置的 LLM 文本请求）
 - 桥接默认只监听 `127.0.0.1`；如需局域网访问显式改配置并提示风险
@@ -263,6 +310,11 @@ chore(env): 生成 requirements-headless.txt
 | 坑 | 结论 |
 |---|---|
 | `pip install -r requirements.txt` 会拉 gradio | 用 `requirements-headless.txt`（删掉 gradio 行） |
+| **torch cu128 直连下载会在 ~2GB 处断流** | 别硬等：`curl -L -C -` 断点续传 + 7890 代理，再 `pip install <本地whl>`；PyPI 其余包走清华镜像（25MB/s） |
+| PyPI 元数据解析卡住（CPU 极低、临时目录不涨） | 换 `-i https://pypi.tuna.tsinghua.edu.cn/simple`，别走代理 |
+| **`ACESTEP_OFFLOAD_DIT_TO_CPU=true` 第二次生成必崩** | `c10.dll` 访问冲突（0xC0000005）；保持 `false` |
+| **上游 API 不传 `quantization`** | 6GB 卡必须 INT8，否则 DiT 占满显存、VAE 只能 CPU 解码（一首 15s 卡 500s+）；用 `webui/backend_launch.py` 注入 `int8_weight_only` |
+| **没有 ffmpeg 就导不出 mp3/aac/opus** | 用便携版放进 `tools/ffmpeg/bin`（`start_backend.cmd` 已自动加 PATH），约 318MB，已 gitignore |
 | `nano-vllm` 是本地包 | pip 需手动 `pip install -e acestep/third_parts/nano-vllm`；本机走 pt 后端，可不装 |
 | Python 3.12 无 flash-attn（仅 cp311 轮子） | 关掉 Flash Attention，接受速度损失 |
 | `torchao 0.16` 与 `torch 2.7.1` 版本告警 | 无害（只是跳过 cpp 扩展）；不要随意升级 torchao |
@@ -279,7 +331,7 @@ chore(env): 生成 requirements-headless.txt
 
 | 阶段 | 主题 | 状态 |
 |---|---|---|
-| P0 | 环境、conda、后端跑通、git/aliocr 就绪 | ⬜ |
+| P0 | 环境、conda、后端跑通、git/aliocr 就绪 | ✅ |
 | P1 | 桥接层核心（提交任务/轮询/落盘/音频代理） | ⬜ |
 | P2 | 前端骨架与视觉还原（三栏 + 播放器壳） | ⬜ |
 | P3 | 创作主流程（灵感 + 自定义 + 进度 + 结果） | ⬜ |

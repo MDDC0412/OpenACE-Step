@@ -261,7 +261,6 @@ docs/.vitepress/dist/
 docs/.vitepress/cache/
 docs/en/awesome.md
 package-lock.json
-
 # ============================================================
 # ACE-Step 本地创作台（本项目新增）
 # ============================================================
@@ -278,3 +277,9 @@ package-lock.json
 # 自检与临时输出
 /selftest_output/
 *.tmp
+
+# 生成物：由 install_env.cmd 从 requirements.txt 过滤得到
+/requirements-headless.txt
+
+# 本地第三方二进制（ffmpeg 等）
+/tools/
