@@ -1,0 +1,122 @@
+"""Track CRUD routes: health, library, generation, lookup and deletion."""
+
+from __future__ import annotations
+
+import asyncio
+
+from fastapi import APIRouter, HTTPException, Request
+
+from webui import store
+from webui.audio import resolve_audio_path
+from webui.client import BackendError
+from webui.config import Settings
+from webui.schemas import GenerateRequest, serialize_track
+
+router = APIRouter(prefix="/api")
+
+
+def _settings(request: Request) -> Settings:
+    """Return settings from application state."""
+    return request.app.state.settings
+
+
+@router.get("/health")
+async def health(request: Request) -> dict:
+    """Report bridge status plus upstream backend status."""
+    client = request.app.state.client
+    settings = _settings(request)
+    result = {
+        "bridge": "ok",
+        "backend_base": settings.backend_base,
+        "max_duration": settings.max_duration,
+        "max_batch": settings.max_batch,
+    }
+    try:
+        result["backend"] = await client.health()
+    except BackendError as exc:
+        result["backend"] = {"status": "unreachable", "error": str(exc)}
+    return result
+
+
+@router.get("/library")
+async def library(request: Request, limit: int = 50, offset: int = 0) -> dict:
+    """List stored tracks, newest first."""
+    settings = _settings(request)
+    limit = max(1, min(limit, 200))
+    tracks = await asyncio.to_thread(
+        store.list_tracks, settings.db_path, limit, max(0, offset)
+    )
+    return {"items": [serialize_track(track) for track in tracks]}
+
+
+@router.post("/generate")
+async def generate(request: Request, body: GenerateRequest) -> dict:
+    """Create a track row and submit it to the inference backend."""
+    settings = _settings(request)
+    jobs = request.app.state.jobs
+    if not body.caption.strip():
+        raise HTTPException(status_code=400, detail="描述（caption）不能为空")
+    if body.task_type != "text2music":
+        raise HTTPException(status_code=400, detail="当前阶段仅支持 text2music，翻唱/重绘/混搭将在 P5 开放")
+    payload = body.to_backend_payload(settings)
+    track_id = await asyncio.to_thread(
+        store.insert_track,
+        settings.db_path,
+        {
+            "status": store.STATUS_QUEUED,
+            "source": "generate",
+            "task_type": body.task_type,
+            "mode": body.mode,
+            "caption": payload["prompt"],
+            "lyrics": payload["lyrics"],
+            "bpm": payload.get("bpm"),
+            "key_scale": payload.get("key_scale", ""),
+            "time_signature": payload.get("time_signature", ""),
+            "duration": payload["audio_duration"],
+            "model": body.model,
+            "seed": str(body.seed) if body.seed is not None else None,
+            "params_json": payload,
+        },
+    )
+    try:
+        await jobs.submit(track_id, payload)
+    except BackendError as exc:
+        await asyncio.to_thread(
+            store.update_track, settings.db_path, track_id,
+            status=store.STATUS_FAILED, error=str(exc),
+        )
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    track = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
+    return serialize_track(track or {"id": track_id, "status": store.STATUS_QUEUED})
+
+
+@router.get("/tracks/{track_id}")
+async def get_track(request: Request, track_id: str) -> dict:
+    """Return one track record."""
+    settings = _settings(request)
+    track = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
+    if track is None:
+        raise HTTPException(status_code=404, detail="作品不存在")
+    return serialize_track(track)
+
+
+@router.delete("/tracks/{track_id}")
+async def delete_track(request: Request, track_id: str) -> dict:
+    """Delete a track row and its audio file, stopping any in-flight job."""
+    settings = _settings(request)
+    jobs = request.app.state.jobs
+    existing = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="作品不存在")
+    jobs.cancel(track_id)
+    resolved = resolve_audio_path(settings, existing.get("audio_path"))
+    if resolved is not None:
+        try:
+            resolved.unlink(missing_ok=True)
+        except OSError as exc:  # file may still be open by a streaming client
+            raise HTTPException(
+                status_code=409,
+                detail=f"音频文件仍被占用，请停止播放后重试（{exc}）",
+            ) from exc
+    await asyncio.to_thread(store.delete_track, settings.db_path, track_id)
+    return {"deleted": track_id}

@@ -66,16 +66,19 @@ D:\OpenACE-Step\
 │   ├── library.db               #   SQLite 作品库
 │   └── audio\                   #   生成/上传音频，按 YYYY-MM-DD 分目录
 ├── webui\                       # ★我们的桥接服务（FastAPI）
-│   ├── backend_launch.py        #   ★无头后端启动器：注入 INT8 量化后启动上游 API（P0 已完成）
-│   ├── server.py                #   app 组装 + 静态托管（P1）
-│   ├── config.py                #   .env 读取与 Settings
-│   ├── client.py                #   ACE-Step :8001 客户端（release_task/query_result/v1/audio）
-│   ├── jobs.py                  #   任务提交、轮询、SSE 进度广播
-│   ├── tasks.py                 #   task_type 参数组装（text2music/cover/repaint/lego/complete/extract）
-│   ├── llm.py                   #   外部 OpenAI 兼容 LLM：润色/扩写/翻译
-│   ├── store.py                 #   SQLite 读写（作品/收藏/搜索/分组）
-│   ├── audio.py                 #   音频代理（Range）、转码、时长/波形
-│   └── routes\                  #   按资源拆分的路由
+│   ├── backend_launch.py        #   ★无头后端启动器：注入 INT8 量化后启动上游 API（P0 ✅）
+│   ├── server.py                #   app 工厂 + lifespan + CORS（P1 ✅）
+│   ├── config.py                #   .env 读取与 Settings（P1 ✅）
+│   ├── client.py                #   ACE-Step :8001 客户端（提交/查询/下载）（P1 ✅）
+│   ├── jobs.py                  #   任务提交、轮询、SSE 事件广播（P1 ✅）
+│   ├── store.py                 #   SQLite tracks 表 CRUD（P1 ✅）
+│   ├── audio.py                 #   音频落盘 + HTTP Range 解析（P1 ✅）
+│   ├── routes.py                #   /api/health|library|generate|tracks|events（P1 ✅）
+│   ├── routes_audio.py          #   /api/audio/{id} 流式播放（P1 ✅）
+│   ├── schemas.py               #   请求模型 + 上游 payload 组装（P1 ✅）
+│   ├── selftest_bridge.py       #   桥接层端到端自检（P1 ✅）
+│   ├── tasks.py                 #   task_type 参数组装（P5）
+│   └── llm.py                   #   外部 OpenAI 兼容 LLM：润色/扩写（P3）
 ├── studio\                      # ★Vue 3 + Vite 前端
 │   ├── src\
 │   │   ├── views\               #   创作页 / 作品库 / 设置
@@ -189,9 +192,11 @@ cd /d D:\OpenACE-Step
 set "PATH=D:\OpenACE-Step\tools\ffmpeg\bin;%PATH%"
 python webui\backend_launch.py --host 127.0.0.1 --port 8001
 
-:: 桥接（开发时加 --reload）
-cd /d D:\OpenACE-Step\webui
-python -m uvicorn server:app --host 127.0.0.1 --port 8187 --reload
+:: 桥接服务（:8187；开发时加 --reload）
+cd /d D:\OpenACE-Step
+python -m webui.server
+:: 桥接自检
+python -m webui.selftest_bridge
 
 :: 前端开发
 cd /d D:\OpenACE-Step\studio

@@ -11,7 +11,7 @@
 | 阶段 | 主题 | 预估 | 依赖 | 交付物 |
 |---|---|---|---|---|
 | **P0** | 环境与仓库 | ✅ 完成 | — | conda 环境、后端能出歌、git 仓库、ocr 可用 |
-| **P1** | 桥接层核心 | 1 天 | P0 | `webui/` 可提交任务并落盘音频 |
+| **P1** | 桥接层核心 | ✅ 完成 | P0 | `webui/` 可提交任务并落盘音频 |
 | **P2** | 前端骨架 + 视觉 | 1.5 天 | P0 | 三栏 UI 静态还原 + 播放器壳 |
 | **P3** | 创作主流程 | 2 天 | P1,P2 | 灵感/自定义 → 出歌 → 播放（完整闭环） |
 | **P4** | 作品库 | 1 天 | P3 | 收藏/搜索/上传/分组 |
@@ -76,12 +76,23 @@
 7. `selftest.py`：一条命令跑通「提交→轮询→落盘→HTTP 取回」
 
 ### 验收
-- [ ] `POST /api/generate {"mode":"custom","caption":"lofi piano","duration":30}` 返回 task_id
-- [ ] SSE 能推 `running` 与 `succeeded` 两种事件
-- [ ] `GET /api/audio/{id}` 返回 200，且带 `Accept-Ranges: bytes`
-- [ ] 任务成功后 `data/audio/<日期>/xx.mp3` 存在，`library.db` 有记录
-- [ ] 上游 8001 挂掉时，接口返回可读中文错误而非 500 堆栈
-- [ ] `python selftest.py` 全绿
+- [x] `POST /api/generate {"mode":"custom","caption":"lofi piano","duration":30}` 返回 track id 与状态
+- [x] SSE 依次推送 `snapshot` / `progress` / `done` / `close`
+- [x] `GET /api/audio/{id}` 全量 200，Range 请求返回 206 且带 `Content-Range`
+- [x] 任务成功后 `data/audio/<日期>/<track>.mp3` 存在，`library.db` 有记录
+- [x] 上游 8001 挂掉时返回可读中文错误（`/api/health` 显示 unreachable，`/api/generate` 返回 502 + 中文 detail）
+- [x] `python -m webui.selftest_bridge` 全绿（含 Range 校验与清理）
+
+### 实施记录（P1 实测）
+| 项 | 结果 |
+|---|---|
+| 模块 | config / client / jobs / persist / store / audio / schemas / routes / routes_events / routes_audio / server |
+| 接口 | `GET /api/health`、`GET /api/library`、`POST /api/generate`、`GET /api/tracks/{id}`、`DELETE /api/tracks/{id}`、`GET /api/tracks/{id}/events`(SSE)、`GET /api/audio/{id}` |
+| 存储 | SQLite `data/library.db`（WAL），音频落 `data/audio/YYYY-MM-DD/{track_id}.mp3` |
+| 实测 | 提交 → 9s 出歌 → 音频 160KB → Range 206（`bytes 0-1023/160941`）→ 越界 Range 416 → 作品库可见 → 删除清理 |
+| SSE | 依次收到 `snapshot` → `done`（带 audio_url）→ `close` |
+| 审查 | aliocr 5 轮：首轮 2 high + 11 medium，逐轮修复到 0 high；剩余 low 级建议的豁免理由记录在 `.ocr/NOTES.md` |
+| 加固 | 提交失败回滚、轮询容错（连续 3 次才判失败）、删除时取消轮询、SSE 先订阅后读快照、孤儿任务自愈、批量兄弟作品独立落盘、外部 URL 不带 API Key、SQLite 不阻塞事件循环 |
 
 ### 风险
 - SSE 在 Windows + uvicorn 下的缓冲问题 → 显式 `X-Accel-Buffering: no` 与 `flush`
@@ -229,7 +240,7 @@
 ## 里程碑状态
 
 - [x] P0 环境与仓库
-- [ ] P1 桥接层核心
+- [x] P1 桥接层核心
 - [ ] P2 前端骨架与视觉
 - [ ] P3 创作主流程
 - [ ] P4 作品库

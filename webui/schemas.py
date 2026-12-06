@@ -1,0 +1,91 @@
+"""Request and response models for the bridge API."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from webui import store
+from webui.config import Settings
+
+
+class GenerateRequest(BaseModel):
+    """Parameters accepted by ``POST /api/generate``."""
+
+    caption: str = Field(default="", description="音乐描述")
+    lyrics: str = Field(default="", description="歌词，空表示纯音乐")
+    mode: Literal["inspiration", "custom"] = "custom"
+    task_type: Literal["text2music", "cover", "repaint", "lego", "complete", "extract"] = "text2music"
+    bpm: int | None = Field(default=None, ge=30, le=300)
+    key_scale: str = ""
+    time_signature: str = ""
+    duration: float | None = Field(default=None, ge=10, le=600)
+    inference_steps: int = Field(default=8, ge=1, le=200)
+    shift: float = Field(default=3.0, ge=1.0, le=5.0)
+    seed: int | None = None
+    batch_size: int = Field(default=1, ge=1, le=8)
+    audio_format: Literal["mp3", "flac", "wav", "aac", "opus", "wav32"] = "mp3"
+    model: str | None = None
+
+    def to_backend_payload(self, settings: Settings) -> dict[str, Any]:
+        """Convert the request into the upstream ``/release_task`` payload.
+
+        Values are clamped to what this GPU tier can actually do, and the built-in
+        5Hz LM is always disabled because the machine has no VRAM for it.
+        """
+        duration = self.duration or 30.0
+        duration = max(10.0, min(duration, float(settings.max_duration)))
+        batch_size = max(1, min(self.batch_size, settings.max_batch))
+        payload: dict[str, Any] = {
+            "prompt": self.caption.strip(),
+            "lyrics": self.lyrics.strip(),
+            "thinking": False,
+            "sample_mode": False,
+            "sample_query": "",
+            "use_format": False,
+            "use_cot_caption": False,
+            "use_cot_language": False,
+            "task_type": self.task_type,
+            "audio_duration": duration,
+            "inference_steps": self.inference_steps,
+            "shift": self.shift,
+            "batch_size": batch_size,
+            "audio_format": self.audio_format,
+        }
+        if self.bpm is not None:
+            payload["bpm"] = self.bpm
+        if self.key_scale:
+            payload["key_scale"] = self.key_scale
+        if self.time_signature:
+            payload["time_signature"] = self.time_signature
+        if self.model:
+            payload["model"] = self.model
+        if self.seed is not None:
+            payload["use_random_seed"] = False
+            payload["seed"] = self.seed
+        return payload
+
+
+def serialize_track(track: dict[str, Any]) -> dict[str, Any]:
+    """Convert a database row into the JSON shape the frontend consumes."""
+    succeeded = track.get("status") == store.STATUS_SUCCEEDED and bool(track.get("audio_path"))
+    return {
+        "id": track["id"],
+        "status": track["status"],
+        "mode": track.get("mode"),
+        "task_type": track.get("task_type"),
+        "caption": track.get("caption") or "",
+        "lyrics": track.get("lyrics") or "",
+        "bpm": track.get("bpm"),
+        "key_scale": track.get("key_scale") or "",
+        "time_signature": track.get("time_signature") or "",
+        "duration": track.get("duration"),
+        "model": track.get("model"),
+        "seed": track.get("seed"),
+        "error": track.get("error"),
+        "favorite": bool(track.get("favorite")),
+        "created_at": track.get("created_at"),
+        "audio_url": f"/api/audio/{track['id']}" if succeeded else None,
+        "download_url": f"/api/audio/{track['id']}?download=1" if succeeded else None,
+    }
