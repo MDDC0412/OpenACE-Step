@@ -1,14 +1,15 @@
 /**
  * 作品库 store。
  *
- * 职责：持有作品列表、搜索关键字与筛选维度，产出「今天 / 更早」分组与空状态判定。
- * P2 数据来自 mock；P3 只需把 `refresh()` 换成 `src/api/library.ts` 的真实请求。
+ * 数据来自桥接层 `GET /api/library`（P3 起真实接口）；本模块负责：
+ * 加载/错误状态、搜索与筛选、「今天 / 更早」分组、生成过程中增量插入。
  */
 
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
-import { createMockLibrary } from '@/mocks/tracks'
+import { ApiError } from '@/api/client'
+import { fetchLibrary } from '@/api/library'
 import type { LibraryFilter, Track, TrackGroup } from '@/types'
 
 const isSameDay = (a: number, b: number): boolean => {
@@ -22,9 +23,12 @@ const isSameDay = (a: number, b: number): boolean => {
 }
 
 export const useLibraryStore = defineStore('library', () => {
-  const tracks = ref<Track[]>(createMockLibrary())
+  const tracks = ref<Track[]>([])
   const query = ref('')
   const filter = ref<LibraryFilter>('all')
+  const loading = ref(false)
+  const loaded = ref(false)
+  const error = ref<string | null>(null)
 
   /** 搜索 + 筛选后的列表（按创建时间倒序） */
   const visibleTracks = computed<Track[]>(() => {
@@ -35,7 +39,8 @@ export const useLibraryStore = defineStore('library', () => {
         if (!keyword) return true
         return (
           track.title.toLowerCase().includes(keyword) ||
-          track.caption.toLowerCase().includes(keyword)
+          track.caption.toLowerCase().includes(keyword) ||
+          track.lyrics.toLowerCase().includes(keyword)
         )
       })
       .slice()
@@ -70,13 +75,38 @@ export const useLibraryStore = defineStore('library', () => {
 
   const likedCount = computed(() => tracks.value.filter((track) => track.favorite).length)
 
-  /** 切换某首作品的喜欢状态 */
+  const runningCount = computed(
+    () => tracks.value.filter((track) => track.status === 'queued' || track.status === 'running').length,
+  )
+
+  /** 从桥接层重新拉取作品库 */
+  async function refresh(): Promise<void> {
+    loading.value = true
+    try {
+      tracks.value = await fetchLibrary()
+      error.value = null
+      loaded.value = true
+    } catch (err) {
+      error.value = err instanceof ApiError ? err.message : '加载作品库失败'
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** 插入或替换一条作品（生成中/完成后即时反映到列表） */
+  function upsert(track: Track): void {
+    const index = tracks.value.findIndex((item) => item.id === track.id)
+    if (index >= 0) tracks.value.splice(index, 1, track)
+    else tracks.value.unshift(track)
+  }
+
+  /** 切换喜欢（本地态；P4 接服务端 PATCH） */
   function toggleFavorite(id: string): void {
     const target = tracks.value.find((track) => track.id === id)
     if (target) target.favorite = !target.favorite
   }
 
-  /** 从列表移除（真实删除走桥接 DELETE /api/tracks/{id}，P4 接） */
+  /** 从列表移除（P4 接 DELETE /api/tracks/{id}） */
   function removeTrack(id: string): void {
     tracks.value = tracks.value.filter((track) => track.id !== id)
   }
@@ -97,11 +127,17 @@ export const useLibraryStore = defineStore('library', () => {
     tracks,
     query,
     filter,
+    loading,
+    loaded,
+    error,
     visibleTracks,
     groups,
     isEmpty,
     emptyReason,
     likedCount,
+    runningCount,
+    refresh,
+    upsert,
     toggleFavorite,
     removeTrack,
     setQuery,

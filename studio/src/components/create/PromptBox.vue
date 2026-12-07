@@ -1,20 +1,16 @@
 <script setup lang="ts">
 /**
- * PromptBox —— 灵感模式的大输入卡。
+ * PromptBox —— 灵感模式的大输入卡（纯黑卡片 + 1px 描边 + 24 圆角）。
  *
- * 纯黑卡片 + 1px 描边 + 24 圆角；左下「+ / 录音」按钮，底部居中的拖拽手柄是装饰占位。
+ * 本机只有「文字描述 → 出歌」这一条路，所以不放上传/录音之类的假入口。
  */
 
-import { computed } from 'vue'
-
 import AppIcon from '@/components/ui/AppIcon.vue'
-import { useUiStore } from '@/stores/ui'
 
-const props = defineProps<{ modelValue: string }>()
+const props = defineProps<{ modelValue: string; disabled?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
-const ui = useUiStore()
-const hasContent = computed(() => props.modelValue.trim().length > 0)
+const hasContent = (): boolean => props.modelValue.trim().length > 0
 
 function onInput(event: Event): void {
   emit('update:modelValue', (event.target as HTMLTextAreaElement).value)
@@ -30,44 +26,23 @@ function clear(): void {
     <textarea
       class="prompt__input"
       :value="modelValue"
+      :disabled="disabled"
       placeholder="描述你想要的音乐，例如：一首公路旅行合唱曲，彻底迷路了"
       spellcheck="false"
       aria-label="音乐描述"
       @input="onInput"
     />
 
-    <div class="prompt__actions">
-      <button
-        class="prompt__action"
-        type="button"
-        title="上传音频或图片"
-        aria-label="上传音频或图片"
-        @click="ui.notify('上传功能暂未开放')"
-      >
-        <AppIcon name="plus" :size="18" />
-      </button>
-      <button
-        class="prompt__action"
-        type="button"
-        title="录音"
-        aria-label="录音"
-        @click="ui.notify('录音功能暂未开放')"
-      >
-        <AppIcon name="mic" :size="18" />
-      </button>
-      <button
-        v-if="hasContent"
-        class="prompt__clear"
-        type="button"
-        title="清空"
-        aria-label="清空输入"
-        @click="clear"
-      >
-        <AppIcon name="close" :size="14" />
-      </button>
-    </div>
-
-    <span class="prompt__handle" aria-hidden="true" />
+    <button
+      v-if="hasContent() && !disabled"
+      class="prompt__clear"
+      type="button"
+      title="清空"
+      aria-label="清空输入"
+      @click="clear"
+    >
+      <AppIcon name="close" :size="14" />
+    </button>
   </div>
 </template>
 
@@ -76,13 +51,17 @@ function clear(): void {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-lg);
   min-height: 0;
   height: 100%;
-  padding: 20px 26px 13px;
+  padding: 20px 26px;
   border: 1px solid var(--surface-3);
   border-radius: var(--radius-card);
   background: var(--bg);
+  transition: border-color var(--dur) var(--ease-out);
+}
+
+.prompt:focus-within {
+  border-color: var(--surface-4);
 }
 
 .prompt__input {
@@ -95,37 +74,19 @@ function clear(): void {
   line-height: 1.75;
 }
 
-.prompt__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-lg);
-  flex: none;
-}
-
-.prompt__action {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-2);
-  color: var(--text-2);
-  transition:
-    background var(--dur) var(--ease-out),
-    color var(--dur) var(--ease-out);
-}
-
-.prompt__action:hover {
-  background: var(--surface-3);
-  color: var(--text-1);
+.prompt__input:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .prompt__clear {
+  position: absolute;
+  top: 14px;
+  right: 14px;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-left: auto;
+  width: 26px;
+  height: 26px;
   border-radius: var(--radius-pill);
   color: var(--text-3);
   transition:
@@ -136,17 +97,5 @@ function clear(): void {
 .prompt__clear:hover {
   background: var(--surface-2);
   color: var(--text-1);
-}
-
-.prompt__handle {
-  position: absolute;
-  bottom: 16px;
-  left: 50%;
-  width: 60px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-3);
-  transform: translateX(-50%);
-  pointer-events: none;
 }
 </style>

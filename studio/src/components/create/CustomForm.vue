@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * CustomForm —— 「自定义」创作模式的参数表单（P2 静态布局 + 本地 state）。
+ * CustomForm —— 「自定义」创作模式的参数表单。
  *
- * 字段命名与 src/types/index.ts、桥接层 /api 约定保持一致；P3 接后端时只替换提交逻辑。
- * 底部「生成」按钮由父级 CreateView 渲染，本组件不校验、不发请求。
+ * 表单状态留在组件内部（切换页签不丢），父级通过 `formRef.payload` 取提交参数。
+ * 底部「生成」按钮由 CreateView 渲染，本组件不校验、不发请求。
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import AppIcon from '@/components/ui/AppIcon.vue'
+import type { GeneratePayload } from '@/types'
 
 /** 调性：首项「自动」用空字符串作为值（桥接层把空串当未指定，不能把「自动」原样提交） */
 const KEY_SCALES = [
@@ -40,6 +41,23 @@ const batch = ref('1')
 function randomizeSeed() {
   seed.value = String(Math.floor(Math.random() * 1e9))
 }
+
+/** 提交参数（CreateView 通过 ref 取用） */
+const payload = computed<GeneratePayload>(() => ({
+  caption: caption.value.trim(),
+  lyrics: lyrics.value,
+  mode: 'custom',
+  bpm: bpm.value ? Number(bpm.value) : null,
+  key_scale: keyScale.value,
+  time_signature: timeSignature.value,
+  duration: Number(duration.value) > 0 ? Number(duration.value) : 30,
+  inference_steps: Number(steps.value) > 0 ? Number(steps.value) : 8,
+  shift: Number(shift.value) > 0 ? Number(shift.value) : 3.0,
+  seed: seed.value ? Number(seed.value) : null,
+  batch_size: Number(batch.value) > 0 ? Number(batch.value) : 1,
+}))
+
+defineExpose({ payload })
 </script>
 
 <template>

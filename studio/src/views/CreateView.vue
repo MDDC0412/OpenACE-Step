@@ -1,89 +1,66 @@
 <script setup lang="ts">
 /**
- * CreateView —— 中间创作区编排。
+ * CreateView —— 中间创作区。
  *
- * 顶部：分段控件（灵感/自定义）+ 模型下拉。
- * 灵感：大输入卡 → 生成按钮 → 2×2 快捷卡。
- * 自定义：参数表单（可滚动）→ 生成按钮。
- * P2 全部为 mock：点「生成」只走 2 秒 loading，不提交任何请求。
+ * 排版只负责区域划分，状态机在 `composables/useCreateFlow.ts`：
+ * 灵感：输入卡 →（润色预览 / 进度 / 结果）→ 生成按钮
+ * 自定义：参数表单（可滚动）→ 生成按钮
  */
 
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { ref } from 'vue'
 
 import CustomForm from '@/components/create/CustomForm.vue'
 import GenerateButton from '@/components/create/GenerateButton.vue'
 import ModelSelect from '@/components/create/ModelSelect.vue'
+import PolishPanel from '@/components/create/PolishPanel.vue'
+import ProgressPanel from '@/components/create/ProgressPanel.vue'
 import PromptBox from '@/components/create/PromptBox.vue'
-import QuickActions from '@/components/create/QuickActions.vue'
+import ResultPanel from '@/components/create/ResultPanel.vue'
 import SegmentedTabs from '@/components/create/SegmentedTabs.vue'
-import { useUiStore } from '@/stores/ui'
-import type { CreateMode, ModelOption } from '@/types'
+import { MODELS, useCreateFlow } from '@/composables/useCreateFlow'
 
-/** mock loading 时长（毫秒） */
-const MOCK_GENERATE_MS = 2000
-
-const MODES: { value: CreateMode; label: string }[] = [
+const MODES = [
   { value: 'inspiration', label: '灵感' },
   { value: 'custom', label: '自定义' },
 ]
 
-// P2 用 mock 选项：value 用上游模型 ID（/release_task 认的是 ID，不是展示名）。
-// 默认取「本机可用」的 2B turbo —— 参考图里是 XL，但本机 6GB 显存跑不了 4B（见 AGENT.md §2）。
-const MODELS: ModelOption[] = [
-  {
-    value: 'acestep-v15-turbo',
-    label: 'ACE-Step v1.5 Turbo',
-    available: true,
-    hint: '2B · 本机可用（默认）',
-  },
-  {
-    value: 'acestep-v15-xl',
-    label: 'ACE-Step v1.5 XL',
-    available: false,
-    hint: '占位：本机 6GB 显存不可用',
-  },
-]
+const {
+  mode,
+  model,
+  prompt,
+  stage,
+  draft,
+  polishedBy,
+  result,
+  error,
+  elapsed,
+  busy,
+  busyLabel,
+  running,
+  hasPanel,
+  buttonLabel,
+  llmReady,
+  setMode,
+  updateDraft,
+  generate,
+  repolish,
+  retry,
+  resubmit,
+  editParams,
+  cancel,
+} = useCreateFlow()
 
-const ui = useUiStore()
+const customForm = ref<InstanceType<typeof CustomForm> | null>(null)
 
-const mode = ref<CreateMode>('inspiration')
-const model = ref(MODELS.find((option) => option.available)?.value ?? MODELS[0]?.value ?? '')
-const prompt = ref('')
-const activeAction = ref<string | null>(null)
-/** loading 只属于发起它的那个页签，切页签不能互相串 */
-const busyMode = ref<CreateMode | null>(null)
-
-let timer: ReturnType<typeof setTimeout> | null = null
-
-const busy = computed(() => busyMode.value === mode.value)
-const selectedModel = computed(() => MODELS.find((option) => option.value === model.value))
-
-function setMode(value: string): void {
-  mode.value = value === 'custom' ? 'custom' : 'inspiration'
+/** 灵感按钮：第一次点击润色，第二次提交 */
+function onInspirationClick(): void {
+  void generate()
 }
 
-function selectAction(id: string): void {
-  activeAction.value = activeAction.value === id ? null : id
+/** 自定义按钮：直接取表单参数提交 */
+function onCustomClick(): void {
+  void generate(customForm.value?.payload)
 }
-
-function generate(): void {
-  if (busy.value) return
-  // P2 只走 mock；这一句是给 P3 留的：不可用模型不发请求
-  if (selectedModel.value && !selectedModel.value.available) {
-    ui.notify('该模型在本机不可用，请切换为 Turbo (2B)')
-    return
-  }
-  busyMode.value = mode.value
-  timer = setTimeout(() => {
-    busyMode.value = null
-    timer = null
-    ui.notify('已提交生成（P2 mock，未接后端）')
-  }, MOCK_GENERATE_MS)
-}
-
-onBeforeUnmount(() => {
-  if (timer !== null) clearTimeout(timer)
-})
 </script>
 
 <template>
@@ -94,18 +71,49 @@ onBeforeUnmount(() => {
     </header>
 
     <div v-show="mode === 'inspiration'" class="create__body">
-      <div class="create__prompt">
-        <PromptBox v-model="prompt" />
+      <div class="create__prompt" :class="{ 'is-compact': hasPanel }">
+        <PromptBox v-model="prompt" :disabled="busy" />
       </div>
-      <GenerateButton :busy="busy" @click="generate" />
-      <QuickActions :active-id="activeAction" @select="selectAction" />
+
+      <p v-if="llmReady === false && !hasPanel" class="create__hint">
+        未配置 LLM 润色：生成时会直接用你的原话作为描述。配置
+        <code>.env</code> 里的 LLM_BASE_URL / LLM_API_KEY 后，这里会自动扩写成结构化参数。
+      </p>
+
+      <div v-if="hasPanel" class="create__panel">
+        <PolishPanel
+          v-if="stage === 'preview' && draft"
+          :model-value="draft"
+          :model-name="polishedBy"
+          :repolishing="false"
+          @update:model-value="updateDraft"
+          @repolish="repolish"
+        />
+        <ProgressPanel
+          v-else-if="stage === 'submitting' || stage === 'generating' || stage === 'failed'"
+          :elapsed="elapsed"
+          :error="error"
+          :running="running"
+          :submitting="stage === 'submitting'"
+          @cancel="cancel"
+          @retry="retry"
+        />
+        <ResultPanel
+          v-else-if="stage === 'done' && result"
+          :track="result"
+          @again="resubmit"
+          @edit="editParams"
+        />
+      </div>
+
+      <GenerateButton :busy="busy" :label="buttonLabel" :busy-label="busyLabel" @click="onInspirationClick" />
     </div>
 
     <div v-show="mode === 'custom'" class="create__body create__body--custom">
       <div class="create__form">
-        <CustomForm />
+        <CustomForm ref="customForm" />
       </div>
-      <GenerateButton :busy="busy" @click="generate" />
+      <GenerateButton :busy="busy" :label="buttonLabel" :busy-label="busyLabel" @click="onCustomClick" />
     </div>
   </section>
 </template>
@@ -134,7 +142,7 @@ onBeforeUnmount(() => {
 .create__body {
   display: flex;
   flex-direction: column;
-  gap: 37px;
+  gap: var(--gap-2xl);
   flex: 1;
   min-height: 0;
   margin-top: 38px;
@@ -142,11 +150,40 @@ onBeforeUnmount(() => {
 
 .create__prompt {
   flex: 1 1 auto;
-  min-height: 200px;
+  min-height: 0;
+}
+
+/* 出现预览/进度/结果面板时，输入卡让位给下方内容 */
+.create__prompt.is-compact {
+  flex: 0 0 132px;
+}
+
+.create__panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* 面板贴边滚动时不裁掉圆角描边 */
+  padding-right: 2px;
 }
 
 .create__body--custom {
   gap: var(--gap-3xl);
+}
+
+/* LLM 未配置时的说明（只在闲置态出现，不挤占结果区） */
+.create__hint {
+  flex: none;
+  font-size: var(--fs-12);
+  line-height: 1.7;
+  color: var(--text-3);
+}
+
+.create__hint code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-11);
 }
 
 .create__form {

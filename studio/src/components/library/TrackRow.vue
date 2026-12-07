@@ -20,6 +20,12 @@ const player = usePlayerStore()
 const ui = useUiStore()
 
 function play(): void {
+  if (props.track.status !== 'succeeded') {
+    ui.notify(
+      props.track.status === 'failed' ? '该作品生成失败，可用「再来一次」重试' : '该作品还在生成中',
+    )
+    return
+  }
   player.playTrack(props.track, library.visibleTracks)
 }
 </script>
@@ -36,8 +42,13 @@ function play(): void {
     @keydown.space.prevent="play"
   >
     <div class="track__thumb" :class="['cover', 'cover--' + track.cover]">
-      <span class="track__duration">{{ formatDuration(track.duration) }}</span>
-      <span v-if="player.isCurrent(track.id)" class="track__overlay">
+      <span v-if="track.status === 'succeeded'" class="track__duration">
+        {{ formatDuration(track.duration) }}
+      </span>
+      <span v-else class="track__status" :class="{ 'is-failed': track.status === 'failed' }">
+        {{ track.status === 'failed' ? '失败' : '生成中' }}
+      </span>
+      <span v-if="player.isCurrent(track.id) && track.status === 'succeeded'" class="track__overlay">
         <AppIcon name="play" :size="26" />
       </span>
     </div>
@@ -45,7 +56,7 @@ function play(): void {
     <div class="track__info">
       <div class="track__title-row">
         <h2 class="track__title">{{ track.title }}</h2>
-        <span v-if="track.source === 'uploaded'" class="track__tag">
+        <span v-if="track.source === 'upload'" class="track__tag">
           <AppIcon name="upload" :size="11" />
           <span>上传</span>
         </span>
@@ -54,11 +65,11 @@ function play(): void {
 
       <p class="track__caption">{{ track.caption }}</p>
 
-      <div class="track__actions">
+      <div v-if="track.status === 'succeeded'" class="track__actions">
         <button class="track__action" :class="{ 'is-liked': track.favorite }" type="button" :aria-label="track.favorite ? '取消喜欢' : '喜欢'" :aria-pressed="track.favorite" @click.stop="library.toggleFavorite(track.id)">
           <AppIcon name="thumbs-up" :size="20" />
         </button>
-        <template v-if="track.source !== 'uploaded'">
+        <template v-if="track.source !== 'upload'">
           <button class="track__action" type="button" aria-label="不喜欢" @click.stop="ui.notify('反馈已记录（mock）')">
             <AppIcon name="thumbs-down" :size="20" />
           </button>
@@ -135,6 +146,24 @@ function play(): void {
   justify-content: center;
   background: var(--scrim);
   color: var(--text-1);
+}
+
+/* 未完成状态角标 */
+.track__status {
+  position: absolute;
+  inset: auto 6px 6px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--scrim);
+  color: var(--text-2);
+  font-size: var(--fs-11);
+}
+
+.track__status.is-failed {
+  color: var(--danger);
 }
 
 .track__info {

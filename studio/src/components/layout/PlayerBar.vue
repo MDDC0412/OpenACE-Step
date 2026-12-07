@@ -2,7 +2,7 @@
 /**
  * PlayerBar —— 底部播放条。
  * 左：当前曲目；中：上一首 / 播放暂停 / 下一首 + 可拖动进度；右：喜欢 / 点踩 / 分享 / 更多 / 音量 / 队列。
- * P2 没有真实音频，进度由 player store 的定时器模拟推进，本组件只负责交互与展示。
+ * P3 已接真实音频：进度由 player store 的 timeupdate 驱动，本组件只负责交互与展示。
  */
 
 import { computed, ref } from 'vue'
@@ -20,10 +20,17 @@ const ui = useUiStore()
 const hasTrack = computed(() => player.current !== null)
 const coverClass = computed(() => `cover--${player.current?.cover ?? 1}`)
 const isMuted = computed(() => player.muted || player.volume === 0)
+/** 当前曲目是否可播放：audio_url 为空说明音频还没生成好或已失效 */
+const canPlay = computed(() => hasTrack.value && Boolean(player.current?.audio_url))
+const playLabel = computed(() => {
+  if (!hasTrack.value) return '播放'
+  if (!canPlay.value) return '不可播放'
+  return player.isPlaying ? '暂停' : '播放'
+})
 /** 本机账号名：作品都由本机账号生成/上传，P3 若接口带上作者字段再替换 */
 const LOCAL_ACCOUNT = '谢可(梦断灯残)'
 
-/* 进度条拖动：pointerdown 捕获指针，pointermove 按 (clientX - left) / width 求比例 */
+/* 进度条拖动：pointermove 按 (clientX - left) / width 求比例 */
 const barEl = ref<HTMLElement | null>(null)
 const dragging = ref(false)
 
@@ -40,6 +47,7 @@ function onPointerDown(event: PointerEvent): void {
   // 只响应主键（左键/触摸），右键/中键不该触发 seek
   if (event.button !== 0) return
   if (!hasTrack.value || !barEl.value) return
+  player.clearError()
   barEl.value.setPointerCapture(event.pointerId)
   dragging.value = true
   seekTo(event)
@@ -80,6 +88,19 @@ function onToggleLike(): void {
 function onVolumeInput(event: Event): void {
   player.setVolume(Number((event.target as HTMLInputElement).value) / 100)
 }
+
+/** 点击播放/暂停前先清掉上一次的错误提示 */
+function onTogglePlay(): void {
+  player.clearError()
+  player.toggle()
+}
+
+/** 上一首 / 下一首（store 换曲时也会清错，这里再清一次让 UI 立即恢复） */
+function onSkip(step: 1 | -1): void {
+  player.clearError()
+  if (step === 1) player.next()
+  else player.prev()
+}
 </script>
 
 <template>
@@ -97,40 +118,44 @@ function onVolumeInput(event: Event): void {
     <!-- 中：控制 + 进度 -->
     <div class="center">
       <div class="controls">
-        <button type="button" class="ctrl ctrl--side" aria-label="上一首" :disabled="!hasTrack" @click="player.prev()">
+        <button type="button" class="ctrl ctrl--side" aria-label="上一首" :disabled="!hasTrack" @click="onSkip(-1)">
           <AppIcon name="skip-back" :size="20" />
         </button>
-        <button type="button" class="ctrl" :aria-label="player.isPlaying ? '暂停' : '播放'" :disabled="!hasTrack" @click="player.toggle()">
+        <button type="button" class="ctrl" :aria-label="playLabel" :disabled="!canPlay" @click="onTogglePlay">
           <AppIcon :name="player.isPlaying ? 'pause' : 'play'" :size="36" />
         </button>
-        <button type="button" class="ctrl ctrl--side" aria-label="下一首" :disabled="!hasTrack" @click="player.next()">
+        <button type="button" class="ctrl ctrl--side" aria-label="下一首" :disabled="!hasTrack" @click="onSkip(1)">
           <AppIcon name="skip-forward" :size="20" />
         </button>
       </div>
 
       <div class="progress">
-        <span class="time">{{ formatDuration(player.position) }}</span>
-        <div
-          ref="barEl"
-          class="bar"
-          :class="{ 'bar--dragging': dragging }"
-          role="slider"
-          tabindex="0"
-          aria-label="播放进度"
-          :aria-valuemin="0"
-          :aria-valuemax="Math.round(player.duration)"
-          :aria-valuenow="Math.round(player.position)"
-          @pointerdown="onPointerDown"
-          @pointermove="onPointerMove"
-          @pointerup="onPointerUp"
-          @pointercancel="onPointerUp"
-          @lostpointercapture="onPointerUp"
-          @keydown="onBarKeydown"
-        >
-          <div class="bar__track"><div class="bar__fill" :style="{ width: player.progress * 100 + '%' }" /></div>
-          <div v-if="hasTrack" class="bar__thumb" :style="{ left: player.progress * 100 + '%' }" />
-        </div>
-        <span class="time time--right">{{ formatDuration(player.duration) }}</span>
+        <!-- 有播放错误时用一行小字替换进度条，高度不变 -->
+        <p v-if="player.lastError" class="progress__error" role="alert">{{ player.lastError }}</p>
+        <template v-else>
+          <span class="time">{{ formatDuration(player.position) }}</span>
+          <div
+            ref="barEl"
+            class="bar"
+            :class="{ 'bar--dragging': dragging }"
+            role="slider"
+            tabindex="0"
+            aria-label="播放进度"
+            :aria-valuemin="0"
+            :aria-valuemax="Math.round(player.duration)"
+            :aria-valuenow="Math.round(player.position)"
+            @pointerdown="onPointerDown"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerUp"
+            @lostpointercapture="onPointerUp"
+            @keydown="onBarKeydown"
+          >
+            <div class="bar__track"><div class="bar__fill" :style="{ width: player.progress * 100 + '%' }" /></div>
+            <div v-if="hasTrack" class="bar__thumb" :style="{ left: player.progress * 100 + '%' }" />
+          </div>
+          <span class="time time--right">{{ formatDuration(player.duration) }}</span>
+        </template>
       </div>
     </div>
 
@@ -175,16 +200,12 @@ function onVolumeInput(event: Event): void {
 <style scoped>
 /* 用 grid 保证中间控制区严格居中：两侧 1fr 等宽，中间最大 800 */
 .player { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 780px) minmax(0, 1fr); align-items: center; gap: 16px; height: 100%; padding: 0 21px 0 13px; }
-
-/* 左侧曲目 */
 .now { display: flex; align-items: center; flex: 1 1 0; gap: 14px; min-width: 0; max-width: 340px; justify-self: start; }
 .now__cover { flex: none; width: var(--size-cover); height: var(--size-cover); border-radius: var(--radius-cover); }
 .now__cover--empty { display: grid; place-items: center; background: var(--surface); color: var(--text-4); }
 .now__meta { min-width: 0; }
 .now__title { color: var(--text-1); font-size: var(--fs-15); font-weight: var(--fw-medium); }
 .now__subtitle { margin-top: 6px; color: var(--text-3); font-size: var(--fs-13); }
-
-/* 中间控制 */
 .center { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 10px; min-width: 0; }
 .controls { display: flex; align-items: center; gap: 10px; }
 .ctrl { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-pill); color: var(--text-1); }
@@ -192,9 +213,8 @@ function onVolumeInput(event: Event): void {
 .ctrl:hover:not(:disabled) { background: var(--surface-2); }
 .ctrl--side:hover:not(:disabled) { color: var(--text-1); }
 .ctrl:disabled { opacity: 0.4; cursor: default; }
-
-/* 进度条 */
 .progress { display: flex; align-items: center; gap: 12px; width: 100%; }
+.progress__error { flex: 1; min-width: 0; overflow: hidden; color: var(--danger); font-size: var(--fs-12); line-height: 14px; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
 .time { flex: none; min-width: 40px; color: var(--text-3); font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
 .time--right { text-align: right; }
 .bar { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: 14px; cursor: pointer; touch-action: none; user-select: none; }
@@ -202,27 +222,16 @@ function onVolumeInput(event: Event): void {
 .bar__track { width: 100%; height: 3px; overflow: hidden; border-radius: var(--radius-pill); background: var(--surface); }
 .bar__fill { height: 100%; background: var(--text-1); }
 .bar__thumb { position: absolute; top: 50%; left: 0; width: 10px; height: 10px; margin-top: -5px; border-radius: var(--radius-pill); background: var(--text-1); transform: translate(-50%, 0); }
-
-/* 右侧操作 */
 .actions { display: flex; align-items: center; flex: none; gap: 5px; justify-self: end; }
 .action { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-pill); color: var(--text-2); }
 .action:hover:not(:disabled) { background: var(--surface-2); }
 .action:not(.is-active):hover:not(:disabled) { color: var(--text-1); }
 .action.is-active { color: var(--accent); }
 .action:disabled { opacity: 0.4; cursor: default; }
-
-/* 音量弹层：hover 显隐，不影响布局 */
 .volume-anchor { position: relative; }
 .volume-anchor::before { content: ''; position: absolute; right: 0; bottom: 100%; left: 0; height: 10px; }
-.volume {
-  position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; padding: 10px 14px;
-  border-radius: var(--radius-tile); background: var(--surface-2); box-shadow: var(--shadow-pop);
-  opacity: 0; visibility: hidden;
-  transition: opacity var(--dur) var(--ease-out), visibility var(--dur) var(--ease-out);
-}
-.volume-anchor:hover .volume,
-.volume-anchor:focus-within .volume { opacity: 1; visibility: visible; }
+.volume { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; padding: 10px 14px; border-radius: var(--radius-tile); background: var(--surface-2); box-shadow: var(--shadow-pop); opacity: 0; visibility: hidden; transition: opacity var(--dur) var(--ease-out), visibility var(--dur) var(--ease-out); }
+.volume-anchor:hover .volume, .volume-anchor:focus-within .volume { opacity: 1; visibility: visible; }
 .volume__slider { width: 96px; height: 16px; cursor: pointer; background: transparent; appearance: none; -webkit-appearance: none; }
 .volume__slider::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-pill); background: linear-gradient(to right, var(--text-1) var(--volume-pct), var(--surface-3) var(--volume-pct)); }
 .volume__slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border-radius: var(--radius-pill); background: var(--text-1); -webkit-appearance: none; }

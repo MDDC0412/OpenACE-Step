@@ -8,7 +8,7 @@
  */
 
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterView } from 'vue-router'
 
 import PlayerBar from '@/components/layout/PlayerBar.vue'
@@ -21,14 +21,47 @@ import LibraryView from '@/views/LibraryView.vue'
 const library = useLibraryStore()
 const player = usePlayerStore()
 
-// 首屏把最近一首放进播放条（暂停态），避免播放条空载
-onMounted(() => player.initialize(library.visibleTracks))
+/** 有任务在跑时轮询作品库（SSE 只覆盖本次页面发起的任务，刷新后要靠轮询兜底） */
+const POLL_MS = 4000
+let pollTimer: ReturnType<typeof setInterval> | null = null
 
-// P3 起作品库是异步拉取的：数据到达后补一次（initialize 幂等，队列非空直接返回）
+function stopPolling(): void {
+  if (pollTimer !== null) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+onMounted(async () => {
+  await library.refresh()
+  // 首屏把最近一首放进播放条（暂停态），避免播放条空载
+  player.initialize(library.visibleTracks)
+})
+
+// P3 数据异步到达后补一次（initialize 幂等，队列非空直接返回）
 watch(
   () => library.visibleTracks.length,
   () => player.initialize(library.visibleTracks),
 )
+
+// 作品对象被整体替换（生成完成、刷新作品库）时同步播放队列，避免拿到旧对象
+watch(
+  () => library.tracks,
+  (list) => player.syncQueue(list),
+)
+
+watch(
+  () => library.runningCount,
+  (count) => {
+    if (count > 0 && pollTimer === null) {
+      pollTimer = setInterval(() => void library.refresh(), POLL_MS)
+    } else if (count === 0) {
+      stopPolling()
+    }
+  },
+)
+
+onBeforeUnmount(stopPolling)
 </script>
 
 <template>
