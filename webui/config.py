@@ -60,6 +60,10 @@ class Settings:
     task_timeout: int
     max_duration: int
     max_batch: int
+    llm_base_url: str
+    llm_api_key: str
+    llm_model: str
+    llm_timeout: float
 
     @classmethod
     def load(cls) -> "Settings":
@@ -80,7 +84,16 @@ class Settings:
             task_timeout=_checked_int("STUDIO_TASK_TIMEOUT", 900, low=30, high=7200),
             max_duration=_checked_int("STUDIO_MAX_DURATION", 480, low=10, high=600),
             max_batch=_checked_int("STUDIO_MAX_BATCH", 2, low=1, high=8),
+            llm_base_url=_env_str("LLM_BASE_URL", "").rstrip("/"),
+            llm_api_key=_env_str("LLM_API_KEY", ""),
+            llm_model=_env_str("LLM_MODEL", "gpt-4o-mini"),
+            llm_timeout=_checked_float("LLM_TIMEOUT", 30.0, low=5.0, high=120.0),
         )
+
+    def llm_ready(self) -> bool:
+        """LLM 是否已配置可用：占位配置（example.com / 空 key）视为未配置。"""
+        configured = bool(self.llm_base_url and self.llm_api_key)
+        return configured and "example.com" not in self.llm_base_url
 
 
 def _checked_int(name: str, default: int, *, low: int, high: int) -> int:

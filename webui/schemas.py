@@ -75,6 +75,7 @@ def serialize_track(track: dict[str, Any]) -> dict[str, Any]:
         "status": track["status"],
         "mode": track.get("mode"),
         "task_type": track.get("task_type"),
+        "source": track.get("source") or "generate",
         "caption": track.get("caption") or "",
         "lyrics": track.get("lyrics") or "",
         "bpm": track.get("bpm"),

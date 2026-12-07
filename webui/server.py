@@ -23,6 +23,7 @@ from webui.jobs import JobManager
 from webui.routes import router
 from webui.routes_audio import router as audio_router
 from webui.routes_events import router as events_router
+from webui.routes_llm import router as llm_router
 
 DEV_ORIGINS = [
     "http://127.0.0.1:5173",
@@ -61,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(router)
     app.include_router(audio_router)
     app.include_router(events_router)
+    app.include_router(llm_router)
     return app
 
 

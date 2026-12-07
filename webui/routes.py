@@ -25,11 +25,16 @@ async def health(request: Request) -> dict:
     """Report bridge status plus upstream backend status."""
     client = request.app.state.client
     settings = _settings(request)
+    llm_ready = settings.llm_ready()
     result = {
         "bridge": "ok",
         "backend_base": settings.backend_base,
         "max_duration": settings.max_duration,
         "max_batch": settings.max_batch,
+        "llm": {
+            "configured": llm_ready,
+            "model": settings.llm_model if llm_ready else None,
+        },
     }
     try:
         result["backend"] = await client.health()
