@@ -10,10 +10,21 @@ from __future__ import annotations
 import datetime as _dt
 from pathlib import Path
 
+from fastapi.responses import FileResponse, Response, StreamingResponse
+
 from webui.config import Settings
 
 CHUNK_SIZE = 256 * 1024
 ALLOWED_FORMATS = {"mp3", "flac", "wav", "wav32", "aac", "opus"}
+#: 格式 → 浏览器认的 MIME
+MEDIA_TYPES = {
+    "mp3": "audio/mpeg",
+    "flac": "audio/flac",
+    "wav": "audio/wav",
+    "wav32": "audio/wav",
+    "aac": "audio/aac",
+    "opus": "audio/opus",
+}
 
 
 def normalize_format(audio_format: str | None) -> str:
@@ -95,6 +106,38 @@ def iter_file_range(path: Path, start: int, end: int):
             handle.close()
 
     return _generate()
+
+
+def serve_media(path: Path, range_header: str | None, media_type: str):
+    """Build a 200/206/416 response for a local media file, honouring ``Range``.
+
+    Args:
+        path: File to serve.
+        range_header: Raw ``Range`` request header (may be ``None``).
+        media_type: MIME type to report.
+
+    Returns:
+        ``FileResponse`` for the whole file, ``StreamingResponse`` with status 206
+        for a partial request, or an empty 416 when the range is unsatisfiable.
+    """
+    size = path.stat().st_size
+    try:
+        byte_range = parse_range(range_header, size)
+    except ValueError:
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+    if byte_range is None:
+        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
+    start, end = byte_range
+    return StreamingResponse(
+        iter_file_range(path, start, end),
+        status_code=206,
+        media_type=media_type,
+        headers={
+            "Content-Range": f"bytes {start}-{end}/{size}",
+            "Content-Length": str(end - start + 1),
+            "Accept-Ranges": "bytes",
+        },
+    )
 
 
 def resolve_audio_path(settings: Settings, audio_path: str | None) -> Path | None:

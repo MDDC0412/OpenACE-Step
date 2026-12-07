@@ -7,8 +7,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
 import logging
 from pathlib import Path
 
@@ -19,36 +17,12 @@ from webui import store
 from webui.analysis import analyze_audio
 from webui.audio import save_audio
 from webui.config import get_settings
+from webui.media import MediaError, decode_base64_audio, resolve_format
 from webui.schemas import serialize_track
 
 logger = logging.getLogger("webui.upload")
 
 router = APIRouter(prefix="/api")
-
-MAX_UPLOAD_BYTES = 40 * 1024 * 1024
-# 允许的音频格式：扩展名 → 归一化格式名（与 audio.ALLOWED_FORMATS 对齐）
-EXT_BY_SUFFIX = {
-    "mp3": "mp3",
-    "flac": "flac",
-    "wav": "wav",
-    "aac": "aac",
-    "m4a": "aac",
-    "opus": "opus",
-    "ogg": "opus",
-}
-EXT_BY_MIME = {
-    "audio/mpeg": "mp3",
-    "audio/mp3": "mp3",
-    "audio/flac": "flac",
-    "audio/x-flac": "flac",
-    "audio/wav": "wav",
-    "audio/x-wav": "wav",
-    "audio/aac": "aac",
-    "audio/mp4": "aac",
-    "audio/x-m4a": "aac",
-    "audio/opus": "opus",
-    "audio/ogg": "opus",
-}
 
 
 class UploadRequest(BaseModel):
@@ -58,43 +32,6 @@ class UploadRequest(BaseModel):
     filename: str = Field(default="", max_length=200, description="原始文件名，用于标题")
     mime: str = Field(default="", max_length=100, description="MIME 类型，可留空")
 
-
-def _decode(data: str) -> bytes:
-    """把 base64（或 data URL）解成字节，并校验大小。"""
-    # 允许 ``data:audio/mpeg;base64,xxx`` 形式
-    payload = data.split(",", 1)[1] if data.startswith("data:") and "," in data else data
-    # 先按字符串长度粗判，避免为了校验大小先解出一大坨内存
-    if len(payload) * 3 // 4 > MAX_UPLOAD_BYTES + 4:
-        raise HTTPException(
-            status_code=400,
-            detail=f"音频不能超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB",
-        )
-    try:
-        raw = base64.b64decode(payload, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise HTTPException(status_code=400, detail="音频数据不是合法的 base64") from exc
-    if not raw:
-        raise HTTPException(status_code=400, detail="音频内容为空")
-    if len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"音频不能超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB",
-        )
-    return raw
-
-
-def _resolve_format(mime: str, filename: str) -> str:
-    """根据 MIME 或扩展名确定音频格式；不在白名单就 400。"""
-    normalized = (mime or "").split(";")[0].strip().lower()
-    if normalized in EXT_BY_MIME:
-        return EXT_BY_MIME[normalized]
-    suffix = Path(filename or "").suffix.lower().lstrip(".")
-    if suffix in EXT_BY_SUFFIX:
-        return EXT_BY_SUFFIX[suffix]
-    raise HTTPException(
-        status_code=400,
-        detail="只支持 mp3 / flac / wav / m4a / aac / ogg / opus 格式的音频",
-    )
 
 
 def _build_caption(bpm: int | None, key_scale: str, time_signature: str) -> str:
@@ -115,8 +52,11 @@ def _build_caption(bpm: int | None, key_scale: str, time_signature: str) -> str:
 async def upload_audio(body: UploadRequest) -> dict:
     """上传音频 → 落盘 → 分析节拍/调性 → 写库 → 返回作品记录。"""
     settings = get_settings()
-    raw = _decode(body.data)
-    audio_format = _resolve_format(body.mime, body.filename)
+    try:
+        raw = decode_base64_audio(body.data)
+        audio_format = resolve_format(body.mime, body.filename)
+    except MediaError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     track_id = store.new_track_id()
     try:
         path = await asyncio.to_thread(save_audio, settings, track_id, raw, audio_format)

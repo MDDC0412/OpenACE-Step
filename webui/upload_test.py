@@ -9,18 +9,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from webui import store
 from webui.analysis import analyze_audio, probe_duration
-from webui.routes_upload import (
-    MAX_UPLOAD_BYTES,
-    _build_caption,
-    _decode,
-    _resolve_format,
-    router,
-)
+from webui.media import MAX_UPLOAD_BYTES, MediaError, decode_base64_audio, resolve_format
+from webui.routes_upload import _build_caption, router
 
 
 class _Settings:
@@ -59,28 +54,26 @@ class TestHelpers(unittest.TestCase):
         """裸 base64 与 data URL 都能解。"""
         raw = b"ID3fake-mp3-bytes"
         encoded = base64.b64encode(raw).decode()
-        self.assertEqual(_decode(encoded), raw)
-        self.assertEqual(_decode(f"data:audio/mpeg;base64,{encoded}"), raw)
+        self.assertEqual(decode_base64_audio(encoded), raw)
+        self.assertEqual(decode_base64_audio(f"data:audio/mpeg;base64,{encoded}"), raw)
 
     def test_decode_rejects_bad_payload(self) -> None:
-        """非法 base64 / 空内容 / 超限都抛 400 中文。"""
+        """非法 base64 / 空内容 / 超限都抛中文错误。"""
         for payload in ("not-base64!!", ""):
-            with self.assertRaises(HTTPException) as ctx:
-                _decode(payload)
-            self.assertEqual(ctx.exception.status_code, 400)
+            with self.assertRaises(MediaError):
+                decode_base64_audio(payload)
         big = base64.b64encode(b"a" * (MAX_UPLOAD_BYTES + 1)).decode()
-        with self.assertRaises(HTTPException) as ctx:
-            _decode(big)
-        self.assertIn("不能超过", ctx.exception.detail)
+        with self.assertRaises(MediaError) as ctx:
+            decode_base64_audio(big)
+        self.assertIn("不能超过", str(ctx.exception))
 
     def test_resolve_format(self) -> None:
-        """MIME 优先，其次扩展名；不认识就 400。"""
-        self.assertEqual(_resolve_format("audio/mpeg", ""), "mp3")
-        self.assertEqual(_resolve_format("", "我的歌.FLAC"), "flac")
-        self.assertEqual(_resolve_format("audio/x-m4a", "x.m4a"), "aac")
-        with self.assertRaises(HTTPException) as ctx:
-            _resolve_format("audio/midi", "x.mid")
-        self.assertEqual(ctx.exception.status_code, 400)
+        """MIME 优先，其次扩展名；不认识就报错。"""
+        self.assertEqual(resolve_format("audio/mpeg", ""), "mp3")
+        self.assertEqual(resolve_format("", "我的歌.FLAC"), "flac")
+        self.assertEqual(resolve_format("audio/x-m4a", "x.m4a"), "aac")
+        with self.assertRaises(MediaError):
+            resolve_format("audio/midi", "x.mid")
 
     def test_build_caption(self) -> None:
         """有节拍/调性时拼成「上传音频 · N BPM · X · Y」。"""
