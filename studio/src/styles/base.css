@@ -62,10 +62,12 @@ select {
   font: inherit;
 }
 
-input:focus,
-textarea:focus,
-select:focus,
-button:focus {
+/* 只在非键盘聚焦时去掉默认轮廓；键盘聚焦的焦点环由下面的 :focus-visible 负责。
+   注意必须写成 :focus:not(:focus-visible)，否则 0,1,1 的特异性会压掉 :focus-visible。 */
+input:not(:focus-visible),
+textarea:not(:focus-visible),
+select:not(:focus-visible),
+button:not(:focus-visible) {
   outline: none;
 }
 

@@ -6,6 +6,8 @@
  * 图标为 24×24 viewBox、1.6 描边；个别实心图标（播放/暂停/更多）走 fill。
  */
 
+import { computed } from 'vue'
+
 interface IconDef {
   /** 描边路径 */
   stroke?: string[]
@@ -136,7 +138,10 @@ const props = withDefaults(
   { size: 20 },
 )
 
-const def = ICONS[props.name] ?? { stroke: [] }
+// 必须用 computed：name 会在运行时变化（播放/暂停、音量/静音），
+// 直接取一次会在 setup 阶段被固定成首个图标
+const def = computed<IconDef>(() => ICONS[props.name] ?? { stroke: [] })
+
 </script>
 
 <template>
