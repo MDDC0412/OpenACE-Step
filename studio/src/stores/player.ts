@@ -200,6 +200,21 @@ export const usePlayerStore = defineStore('player', () => {
     lastError.value = null
   }
 
+  /** 清空当前曲目（例如作品被删除） */
+  function clearTrack(): void {
+    if (audio) {
+      audio.pause()
+      audio.removeAttribute('src')
+      audio.load()
+    }
+    queue.value = []
+    currentId.value = null
+    isPlaying.value = false
+    position.value = 0
+    duration.value = 0
+    lastError.value = null
+  }
+
   /** 判断某曲目是否为当前曲目 */
   function isCurrent(id: string): boolean {
     return currentId.value === id
@@ -222,6 +237,6 @@ export const usePlayerStore = defineStore('player', () => {
     queue, currentId, isPlaying, position, duration, volume, muted, lastError,
     current, progress, currentIndex, hasQueue, volumePercent,
     initialize, playTrack, toggle, next, prev, seek, setVolume, toggleMute,
-    isCurrent, clearError, syncQueue,
+    isCurrent, clearError, syncQueue, clearTrack,
   }
 })

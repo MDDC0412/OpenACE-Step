@@ -3,12 +3,12 @@
  * 作品行：100×100 缩略图 + 标题/模型标签 + 描述 + 操作图标 + 右侧下载/更多。
  *
  * 缩略图优先展示真实封面（`cover_url`），没有时保留占位渐变；
- * 右侧「更多」按钮是 CoverMenu 的锚点，可在行内直接生成 / 上传 / 移除封面。
+ * 右侧「更多」展开 TrackMenu（封面 / 风格和歌词 / 详情 / 下载 / 删除）。
  * 整行点击 → 以作品库可见列表为队列播放；行内按钮与弹层一律 @click.stop。
  */
 
 import AppIcon from '@/components/ui/AppIcon.vue'
-import CoverMenu from '@/components/library/CoverMenu.vue'
+import TrackMenu from '@/components/library/TrackMenu.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
@@ -33,9 +33,24 @@ function play(): void {
   player.playTrack(props.track, playable)
 }
 
-/** 封面操作成功：立刻用新 Track 替换列表里的这一行（cover_url 带版本号，浏览器会重拉图） */
-function onCoverUpdated(track: Track): void {
+/** 元数据/封面变更：立刻用新 Track 替换列表里的这一行 */
+function onUpdated(track: Track): void {
   library.upsert(track)
+}
+
+/** 作品被删除：从列表移除（播放器那边由 TrackMenu 负责清空） */
+function onDeleted(id: string): void {
+  library.removeTrack(id)
+}
+
+/** 下载音频（走桥接层 /api/audio/{id}?download=1，浏览器直接落盘） */
+function download(): void {
+  const url = props.track.download_url
+  if (!url) {
+    ui.notify('该作品还没有可下载的音频')
+    return
+  }
+  window.open(url, '_blank', 'noopener')
 }
 </script>
 
@@ -97,16 +112,22 @@ function onCoverUpdated(track: Track): void {
     </div>
 
     <div class="track__side">
-      <button class="track__side-btn" type="button" aria-label="下载" @click.stop="ui.notify('下载暂未开放')">
+      <button
+        class="track__side-btn"
+        type="button"
+        aria-label="下载"
+        :disabled="!track.download_url"
+        @click.stop="download"
+      >
         <AppIcon name="download" :size="20" />
       </button>
-      <CoverMenu :track="track" placement="top" @updated="onCoverUpdated">
+      <TrackMenu :track="track" scope="all" @updated="onUpdated" @deleted="onDeleted">
         <template #trigger>
           <button class="track__side-btn" type="button" aria-label="更多操作">
             <AppIcon name="more" :size="20" />
           </button>
         </template>
-      </CoverMenu>
+      </TrackMenu>
     </div>
   </article>
 </template>

@@ -71,6 +71,30 @@ class GenerateRequest(BaseModel):
         return payload
 
 
+class TrackPatchRequest(BaseModel):
+    """``PATCH /api/tracks/{id}`` 允许修改的元数据字段（None = 不改）。"""
+
+    caption: str | None = Field(default=None, max_length=600)
+    lyrics: str | None = Field(default=None, max_length=20000)
+    bpm: int | None = Field(default=None, ge=30, le=300)
+    key_scale: str | None = Field(default=None, max_length=32)
+    time_signature: str | None = Field(default=None, max_length=8)
+    duration: float | None = Field(default=None, ge=10, le=600)
+
+    def to_updates(self) -> dict[str, Any]:
+        """转成 ``store.update_track`` 的关键字参数（跳过未提供的字段）。"""
+        updates: dict[str, Any] = {}
+        for field in ("bpm", "duration"):
+            value = getattr(self, field)
+            if value is not None:
+                updates[field] = value
+        for field in ("caption", "lyrics", "key_scale", "time_signature"):
+            value = getattr(self, field)
+            if value is not None:
+                updates[field] = value.strip()
+        return updates
+
+
 def serialize_track(track: dict[str, Any]) -> dict[str, Any]:
     """Convert a database row into the JSON shape the frontend consumes."""
     succeeded = track.get("status") == store.STATUS_SUCCEEDED and bool(track.get("audio_path"))

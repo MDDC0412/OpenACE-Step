@@ -3,13 +3,13 @@
  * ResultPanel —— 生成完成后的结果卡。
  *
  * 作品此时已经落库（作品库右侧可查），这里提供：播放 / 下载 / 改参数 / 再来一次，
- * 以及封面操作（CoverMenu：提示词生成 / 上传图片 / 移除封面）。
+ * 以及封面操作（TrackMenu：提示词生成 / 上传图片 / 移除封面）。
  */
 
 import { computed, ref, watch } from 'vue'
 
 import AppIcon from '@/components/ui/AppIcon.vue'
-import CoverMenu from '@/components/library/CoverMenu.vue'
+import TrackMenu from '@/components/library/TrackMenu.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { formatDuration } from '@/utils/format'
@@ -102,14 +102,14 @@ function onCoverUpdated(track: Track): void {
         <AppIcon name="download" :size="16" />
         下载
       </button>
-      <CoverMenu :track="track" placement="top" @updated="onCoverUpdated">
+      <TrackMenu :track="track" scope="cover" @updated="onCoverUpdated">
         <template #trigger>
           <button type="button" class="action" aria-haspopup="menu">
             <AppIcon name="image" :size="16" />
             封面
           </button>
         </template>
-      </CoverMenu>
+      </TrackMenu>
       <button type="button" class="action" @click="emit('edit')">
         <AppIcon name="sparkles" :size="16" />
         改参数

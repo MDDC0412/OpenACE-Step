@@ -21,7 +21,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   timeoutMs?: number
 }
@@ -88,6 +88,11 @@ export function apiPost<T>(path: string, body: unknown, timeoutMs?: number): Pro
 /** PUT 一个 JSON 接口（设置类，立即生效） */
 export function apiPut<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: 'PUT', body })
+}
+
+/** PATCH 一个 JSON 接口（部分更新，例如作品元数据） */
+export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: 'PATCH', body })
 }
 
 /** DELETE 一个接口 */

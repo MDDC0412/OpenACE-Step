@@ -11,7 +11,7 @@ from webui.audio import resolve_audio_path
 from webui.client import BackendError
 from webui.config import Settings, get_settings
 from webui.cover import remove_cover
-from webui.schemas import GenerateRequest, serialize_track
+from webui.schemas import GenerateRequest, TrackPatchRequest, serialize_track
 
 router = APIRouter(prefix="/api")
 
@@ -110,6 +110,23 @@ async def get_track(request: Request, track_id: str) -> dict:
     if track is None:
         raise HTTPException(status_code=404, detail="作品不存在")
     return serialize_track(track)
+
+
+@router.patch("/tracks/{track_id}")
+async def patch_track(request: Request, track_id: str, body: TrackPatchRequest) -> dict:
+    """Update track metadata (风格/歌词/BPM/调性/拍号/时长)，不重新生成音频。"""
+    settings = _settings(request)
+    track = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
+    if track is None:
+        raise HTTPException(status_code=404, detail="作品不存在")
+    updates = body.to_updates()
+    if not updates:
+        return serialize_track(track)
+    if "caption" in updates and not updates["caption"]:
+        raise HTTPException(status_code=400, detail="风格描述不能为空")
+    await asyncio.to_thread(store.update_track, settings.db_path, track_id, **updates)
+    latest = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
+    return serialize_track(latest or track)
 
 
 @router.delete("/tracks/{track_id}")
