@@ -11,6 +11,7 @@ data/
 *.pkf
 flow_edit_test_outputs/
 retake_test_outputs/
+AGENT.md
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
