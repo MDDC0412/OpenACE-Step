@@ -28,10 +28,9 @@ export type FlowStage =
   | 'done'
   | 'failed'
 
-/** 本机 6GB 显存：只有 2B turbo 可用，XL 仅占位 */
+/** 本机 6GB 显存只支持 2B turbo；XL(4B) 权重就要 9GB，明确不提供 */
 export const MODELS: ModelOption[] = [
-  { value: 'acestep-v15-turbo', label: 'ACE-Step v1.5 Turbo', available: true, hint: '2B · 本机可用（默认）' },
-  { value: 'acestep-v15-xl', label: 'ACE-Step v1.5 XL', available: false, hint: '占位：本机 6GB 显存不可用' },
+  { value: 'acestep-v15-turbo', label: 'ACE-Step v1.5 Turbo', available: true, hint: '2B · 8 步' },
 ]
 
 /** 默认时长（秒），与桥接层下限一致 */

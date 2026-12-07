@@ -7,7 +7,7 @@
  * 自定义：参数表单（可滚动）→ 生成按钮
  */
 
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import CustomForm from '@/components/create/CustomForm.vue'
 import GenerateButton from '@/components/create/GenerateButton.vue'
@@ -19,6 +19,7 @@ import ResultPanel from '@/components/create/ResultPanel.vue'
 import SegmentedTabs from '@/components/create/SegmentedTabs.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { MODELS, useCreateFlow } from '@/composables/useCreateFlow'
+import { useSettingsStore } from '@/stores/settings'
 
 const MODES = [
   { value: 'inspiration', label: '灵感' },
@@ -52,6 +53,12 @@ const {
 } = useCreateFlow()
 
 const customForm = ref<InstanceType<typeof CustomForm> | null>(null)
+const settings = useSettingsStore()
+
+/** LLM 是否可用：设置弹窗里读到的最新值优先，其次开机时探测的 health */
+const showLlmHint = computed(
+  () => !hasPanel.value && (settings.view?.llm.ready ?? llmReady.value) === false,
+)
 
 /** 灵感按钮：第一次点击润色，第二次提交 */
 function onInspirationClick(): void {
@@ -82,9 +89,10 @@ function onCustomClick(): void {
         <PromptBox v-model="prompt" :disabled="busy" />
       </div>
 
-      <p v-if="llmReady === false && !hasPanel" class="create__hint">
-        未配置 LLM 润色：生成时会直接用你的原话作为描述。配置
-        <code>.env</code> 里的 LLM_BASE_URL / LLM_API_KEY 后，这里会自动扩写成结构化参数。
+      <p v-if="showLlmHint" class="create__hint">
+        未配置 LLM 润色：生成时会直接用你的原话作为描述。
+        <button type="button" class="create__hint-link" @click="settings.openDialog()">去设置</button>
+        里填 Base URL / 模型 / Key，之后会自动扩写成结构化参数。
       </p>
 
       <div v-if="hasPanel && mode === 'inspiration'" class="create__panel">
@@ -221,6 +229,14 @@ function onCustomClick(): void {
   background: var(--surface-2);
   color: var(--text-2);
   font-size: var(--fs-11);
+}
+
+.create__hint-link {
+  padding: 0 2px;
+  color: var(--accent);
+  font-size: var(--fs-12);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .create__form {

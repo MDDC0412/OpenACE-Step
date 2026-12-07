@@ -13,6 +13,7 @@ import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterView } from 'vue-router'
 
 import PlayerBar from '@/components/layout/PlayerBar.vue'
+import SettingsDialog from '@/components/settings/SettingsDialog.vue'
 import AppToast from '@/components/ui/AppToast.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
@@ -89,6 +90,7 @@ onBeforeUnmount(stopPolling)
 
     <PlayerBar class="app__player" />
 
+    <SettingsDialog />
     <AppToast />
   </div>
 </template>

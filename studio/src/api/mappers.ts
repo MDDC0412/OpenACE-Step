@@ -27,6 +27,8 @@ export interface RawTrack {
   created_at?: number | null
   audio_url?: string | null
   download_url?: string | null
+  /** 真实封面地址（带 ?v=版本号）；后端尚未出封面时缺省/为 null */
+  cover_url?: string | null
   source?: string | null
 }
 
@@ -97,6 +99,7 @@ export function toTrack(raw: RawTrack): Track {
     created_at: raw.created_at ?? Date.now(),
     audio_url: raw.audio_url ?? null,
     download_url: raw.download_url ?? null,
+    cover_url: raw.cover_url ?? null,
     source: (raw.source === 'upload' ? 'upload' : 'generate') as TrackSource,
     cover: coverIndex(raw.id),
   }

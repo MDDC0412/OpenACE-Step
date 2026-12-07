@@ -2,22 +2,36 @@
 /**
  * ResultPanel —— 生成完成后的结果卡。
  *
- * 作品此时已经落库（作品库右侧可查），这里提供：播放 / 下载 / 再来一次 / 改参数。
+ * 作品此时已经落库（作品库右侧可查），这里提供：播放 / 下载 / 改参数 / 再来一次，
+ * 以及封面操作（CoverMenu：提示词生成 / 上传图片 / 移除封面）。
  */
 
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import AppIcon from '@/components/ui/AppIcon.vue'
+import CoverMenu from '@/components/library/CoverMenu.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { formatDuration } from '@/utils/format'
 import type { Track } from '@/types'
 
 const props = defineProps<{ track: Track }>()
-const emit = defineEmits<{ again: []; edit: [] }>()
+const emit = defineEmits<{ again: []; edit: []; updated: [track: Track] }>()
 
 const player = usePlayerStore()
 const library = useLibraryStore()
+
+/**
+ * 封面本地态：封面操作返回的新 Track 先更新自己再抛给父级。
+ * 本组件不直接持有 store 里的 track，所以不能只依赖 props 自动刷新。
+ */
+const coverUrl = ref<string | null>(props.track.cover_url)
+watch(
+  () => props.track.cover_url,
+  (url) => {
+    coverUrl.value = url ?? null
+  },
+)
 
 const metas = computed(() => {
   const items: string[] = []
@@ -39,6 +53,13 @@ function download(): void {
   if (!url) return
   window.open(url, '_blank', 'noopener')
 }
+
+/** 封面已生成 / 上传 / 移除：刷新结果卡 + 作品库列表，父级也可监听 updated */
+function onCoverUpdated(track: Track): void {
+  coverUrl.value = track.cover_url
+  library.upsert(track)
+  emit('updated', track)
+}
 </script>
 
 <template>
@@ -51,6 +72,13 @@ function download(): void {
 
     <div class="result__body">
       <div class="result__cover" :class="['cover', `cover--${track.cover}`]">
+        <img
+          v-if="coverUrl"
+          class="result__cover-img"
+          :src="coverUrl"
+          :alt="`${track.title} 封面`"
+          loading="lazy"
+        />
         <span class="result__play" role="presentation" @click="play">
           <AppIcon :name="isCurrent && player.isPlaying ? 'pause' : 'play'" :size="20" />
         </span>
@@ -74,6 +102,14 @@ function download(): void {
         <AppIcon name="download" :size="16" />
         下载
       </button>
+      <CoverMenu :track="track" placement="top" @updated="onCoverUpdated">
+        <template #trigger>
+          <button type="button" class="action" aria-haspopup="menu">
+            <AppIcon name="image" :size="16" />
+            封面
+          </button>
+        </template>
+      </CoverMenu>
       <button type="button" class="action" @click="emit('edit')">
         <AppIcon name="sparkles" :size="16" />
         改参数
@@ -96,13 +132,7 @@ function download(): void {
   border-radius: var(--radius-card);
   background: var(--bg);
 }
-
-.result__head {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-md);
-}
-
+.result__head { display: flex; align-items: center; gap: var(--gap-md); }
 .result__icon {
   display: grid;
   place-items: center;
@@ -112,26 +142,9 @@ function download(): void {
   background: var(--accent-soft);
   color: var(--accent);
 }
-
-.result__title {
-  font-size: var(--fs-15);
-  font-weight: var(--fw-semibold);
-  color: var(--text-1);
-}
-
-.result__meta {
-  margin-left: auto;
-  font-size: var(--fs-12);
-  color: var(--text-3);
-}
-
-.result__body {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-xl);
-  min-width: 0;
-}
-
+.result__title { font-size: var(--fs-15); font-weight: var(--fw-semibold); color: var(--text-1); }
+.result__meta { margin-left: auto; font-size: var(--fs-12); color: var(--text-3); }
+.result__body { display: flex; align-items: center; gap: var(--gap-xl); min-width: 0; }
 .result__cover {
   position: relative;
   width: 88px;
@@ -140,34 +153,13 @@ function download(): void {
   border-radius: var(--radius-thumb);
   overflow: hidden;
 }
-
-.result__play {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: var(--scrim);
-  color: var(--text-1);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease-out);
-}
-
+/* 真实封面铺满 88×88，圆角由父级 overflow:hidden 裁出 */
+.result__cover-img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.result__play { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); color: var(--text-1); cursor: pointer; opacity: 0; transition: opacity var(--dur) var(--ease-out); }
 .result__cover:hover .result__play,
-.result__play:focus-visible {
-  opacity: 1;
-}
-
-.result__info {
-  min-width: 0;
-}
-
-.result__name {
-  font-size: var(--fs-16);
-  font-weight: var(--fw-medium);
-  color: var(--text-1);
-}
-
+.result__play:focus-visible { opacity: 1; }
+.result__info { min-width: 0; }
+.result__name { font-size: var(--fs-16); font-weight: var(--fw-medium); color: var(--text-1); }
 .result__caption {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -178,14 +170,7 @@ function download(): void {
   line-height: 1.6;
   color: var(--text-3);
 }
-
-.result__metas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
+.result__metas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .result__chip {
   padding: 2px 10px;
   border-radius: var(--radius-pill);
@@ -193,13 +178,7 @@ function download(): void {
   font-size: var(--fs-12);
   color: var(--text-2);
 }
-
-.result__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-md);
-}
-
+.result__actions { display: flex; flex-wrap: wrap; gap: var(--gap-md); }
 .action {
   display: inline-flex;
   align-items: center;
@@ -214,17 +193,7 @@ function download(): void {
     background var(--dur) var(--ease-out),
     color var(--dur) var(--ease-out);
 }
-
-.action:hover {
-  background: var(--surface-3);
-}
-
-.action--primary {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.action--primary:hover {
-  background: var(--accent-hover);
-}
+.action:hover { background: var(--surface-3); }
+.action--primary { background: var(--accent); color: var(--on-accent); }
+.action--primary:hover { background: var(--accent-hover); }
 </style>

@@ -21,7 +21,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   body?: unknown
   timeoutMs?: number
 }
@@ -83,6 +83,11 @@ export function apiGet<T>(path: string): Promise<T> {
 /** POST 一个 JSON 接口 */
 export function apiPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
   return request<T>(path, { method: 'POST', body, timeoutMs: timeoutMs ?? SUBMIT_TIMEOUT_MS })
+}
+
+/** PUT 一个 JSON 接口（设置类，立即生效） */
+export function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: 'PUT', body })
 }
 
 /** DELETE 一个接口 */

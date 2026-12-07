@@ -11,8 +11,10 @@ import SearchBar from '@/components/library/SearchBar.vue'
 import TrackRow from '@/components/library/TrackRow.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useLibraryStore } from '@/stores/library'
+import { useSettingsStore } from '@/stores/settings'
 
 const library = useLibraryStore()
+const settings = useSettingsStore()
 </script>
 
 <template>
@@ -23,6 +25,15 @@ const library = useLibraryStore()
         <span class="library__dot" aria-hidden="true" />
         {{ library.runningCount }} 首生成中
       </span>
+      <button
+        class="library__settings"
+        type="button"
+        aria-label="设置（LLM / 图片模型）"
+        title="设置"
+        @click="settings.openDialog()"
+      >
+        <AppIcon name="settings" :size="18" />
+      </button>
     </header>
 
     <SearchBar class="library__search" />
@@ -101,6 +112,26 @@ const library = useLibraryStore()
 
 .library__upload:hover {
   background: var(--surface-2-hover);
+}
+
+/* 设置入口 */
+.library__settings {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--h-pill);
+  height: var(--h-pill);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  transition:
+    background var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
+}
+
+.library__settings:hover {
+  background: var(--surface-2-hover);
+  color: var(--text-1);
 }
 
 /* 正在生成提示 */

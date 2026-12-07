@@ -2,11 +2,13 @@
 /**
  * 作品行：100×100 缩略图 + 标题/模型标签 + 描述 + 操作图标 + 右侧下载/更多。
  *
- * 整行点击 → 以作品库可见列表为队列播放；行内按钮一律 @click.stop。
- * 整行用 role="button" + 键盘回车/空格，保证不接鼠标也能播放。
+ * 缩略图优先展示真实封面（`cover_url`），没有时保留占位渐变；
+ * 右侧「更多」按钮是 CoverMenu 的锚点，可在行内直接生成 / 上传 / 移除封面。
+ * 整行点击 → 以作品库可见列表为队列播放；行内按钮与弹层一律 @click.stop。
  */
 
 import AppIcon from '@/components/ui/AppIcon.vue'
+import CoverMenu from '@/components/library/CoverMenu.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
@@ -30,6 +32,11 @@ function play(): void {
   const playable = library.visibleTracks.filter((item) => item.status === 'succeeded')
   player.playTrack(props.track, playable)
 }
+
+/** 封面操作成功：立刻用新 Track 替换列表里的这一行（cover_url 带版本号，浏览器会重拉图） */
+function onCoverUpdated(track: Track): void {
+  library.upsert(track)
+}
 </script>
 
 <template>
@@ -44,6 +51,13 @@ function play(): void {
     @keydown.space.prevent="play"
   >
     <div class="track__thumb" :class="['cover', 'cover--' + track.cover]">
+      <img
+        v-if="track.cover_url"
+        class="track__thumb-img"
+        :src="track.cover_url"
+        :alt="`${track.title} 封面`"
+        loading="lazy"
+      />
       <span v-if="track.status === 'succeeded'" class="track__duration">
         {{ formatDuration(track.duration) }}
       </span>
@@ -86,9 +100,13 @@ function play(): void {
       <button class="track__side-btn" type="button" aria-label="下载" @click.stop="ui.notify('下载暂未开放')">
         <AppIcon name="download" :size="20" />
       </button>
-      <button class="track__side-btn" type="button" aria-label="更多操作" @click.stop="ui.notify('更多操作暂未开放')">
-        <AppIcon name="more" :size="20" />
-      </button>
+      <CoverMenu :track="track" placement="top" @updated="onCoverUpdated">
+        <template #trigger>
+          <button class="track__side-btn" type="button" aria-label="更多操作">
+            <AppIcon name="more" :size="20" />
+          </button>
+        </template>
+      </CoverMenu>
     </div>
   </article>
 </template>
@@ -105,26 +123,12 @@ function play(): void {
   cursor: pointer;
   transition: background var(--dur) var(--ease-out);
 }
-
 .track:hover,
-.track.is-current {
-  background: var(--surface-hover);
-}
-
-.track:focus-visible {
-  background: var(--surface-hover);
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.track__thumb {
-  position: relative;
-  width: var(--size-thumb);
-  height: var(--size-thumb);
-  border-radius: var(--radius-thumb);
-  overflow: hidden;
-}
-
+.track.is-current { background: var(--surface-hover); }
+.track:focus-visible { background: var(--surface-hover); outline: 2px solid var(--accent); outline-offset: -2px; }
+.track__thumb { position: relative; width: var(--size-thumb); height: var(--size-thumb); border-radius: var(--radius-thumb); overflow: hidden; }
+/* 真实封面铺满缩略图，圆角由父级 overflow:hidden 裁出 */
+.track__thumb-img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .track__duration {
   position: absolute;
   right: 8px;
@@ -139,18 +143,7 @@ function play(): void {
   font-variant-numeric: tabular-nums;
   line-height: 20px;
 }
-
-.track__overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--scrim);
-  color: var(--text-1);
-}
-
-/* 未完成状态角标 */
+.track__overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--scrim); color: var(--text-1); }
 .track__status {
   position: absolute;
   inset: auto 6px 6px 6px;
@@ -163,22 +156,9 @@ function play(): void {
   color: var(--text-2);
   font-size: var(--fs-11);
 }
-
-.track__status.is-failed {
-  color: var(--danger);
-}
-
-.track__info {
-  min-width: 0;
-}
-
-.track__title-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-
+.track__status.is-failed { color: var(--danger); }
+.track__info { min-width: 0; }
+.track__title-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .track__title {
   min-width: 0;
   overflow: hidden;
@@ -188,36 +168,11 @@ function play(): void {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-
 .track__model,
-.track__tag {
-  flex: none;
-  color: var(--text-3);
-  font-size: var(--fs-12);
-}
-
-.track__tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.track__caption {
-  margin-top: 12px;
-  overflow: hidden;
-  color: var(--text-dim);
-  font-size: var(--fs-15);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.track__actions {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
+.track__tag { flex: none; color: var(--text-3); font-size: var(--fs-12); }
+.track__tag { display: inline-flex; align-items: center; gap: 4px; }
+.track__caption { margin-top: 12px; overflow: hidden; color: var(--text-dim); font-size: var(--fs-15); white-space: nowrap; text-overflow: ellipsis; }
+.track__actions { margin-top: 14px; display: flex; align-items: center; gap: 18px; }
 .track__action,
 .track__side-btn {
   display: flex;
@@ -226,27 +181,12 @@ function play(): void {
   color: var(--text-3);
   transition: color var(--dur) var(--ease-out);
 }
-
 .track__action:hover,
-.track__side-btn:hover {
-  color: var(--text-1);
-}
-
-.track__action.is-liked {
-  color: var(--accent);
-}
-
-.track__side {
-  align-self: end;
-  display: flex;
-  gap: 22px;
-  padding-bottom: 14px;
-}
-
+.track__side-btn:hover { color: var(--text-1); }
+.track__action.is-liked { color: var(--accent); }
+.track__side { align-self: end; display: flex; gap: 22px; padding-bottom: 14px; }
 /* 窄视口（1280 档）右栏只有 ~380px：先放弃模型标签，保住标题可读性 */
 @media (max-width: 1360px) {
-  .track__model {
-    display: none;
-  }
+  .track__model { display: none; }
 }
 </style>

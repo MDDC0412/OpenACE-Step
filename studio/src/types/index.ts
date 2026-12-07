@@ -38,6 +38,8 @@ export interface Track {
   /** 音频流地址；未生成完成/失败时为 null */
   audio_url: string | null
   download_url: string | null
+  /** 真实封面地址；null 表示用占位渐变 */
+  cover_url: string | null
   source: TrackSource
   /** 缩略图占位编号 1..6（P4 换真实封面） */
   cover: number
