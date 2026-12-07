@@ -2,7 +2,7 @@
 
 Vue 3 + Vite + TypeScript + Pinia + Vue Router 的深色两栏界面。
 **P3 起接真实桥接层**：真实作品库、真实音频播放、真实生成任务（SSE 进度）、外部 LLM 润色（未配置时自动降级）；
-**P5-a 起支持翻唱 / 局部重绘 / 参考音频**（波形选区用 WaveSurfer.js）。
+**P5 起支持翻唱 / 局部重绘 / 参考音频，以及分轨 / 加层 / 续写**（波形选区用 WaveSurfer.js）。
 
 ## 运行
 
@@ -76,8 +76,35 @@ npm run typecheck  :: vue-tsc --noEmit
 - 分轨 / 加层 / 续写需要另下 2B base 模型（P5-b），本版本不提供入口
 
 > 与官方菜单的差距见仓库文档 `docs/studio/HANDOFF-P5.md` §10：
-> 官方「混搭（Mashup）」在 ACE-Step 1.5 里没有对应 task_type，将来只做 lego 并如实叫「加层」；
+> 官方「混搭（Mashup）」在 ACE-Step 1.5 里没有对应 task_type，所以只做 lego 并如实叫「加层」；
 > 发布、查看乐谱是云端能力，本机不做。
+
+## 高级：分轨 / 加层 / 续写（P5-b）
+
+创作区页签右侧的「高级」菜单里，三项都需要 **base 模型**（本机已有）：
+
+| 功能 | 怎么做 | 上游 |
+|---|---|---|
+| **分轨** | 上传整首歌 → 选 1–6 条音轨 → 「开始提取」 | `task_type=extract` + `track_name`（12 种） |
+| **加层** | 上传歌 → 选要加的那一层 → 描述要加什么 | `task_type=lego` + `track_name` |
+| **续写** | 上传没做完的音频 → 写风格描述 | `task_type=complete` |
+
+- 一次分轨会产出多条音轨，它们共享一个 `group_id`，在作品库里折叠成一条
+  **「分轨结果 · 贝斯 / 鼓」**，展开后逐条试听 / 下载。
+- 分轨默认 32 步（base 质量优先），每条轨约 10–20 秒，选得多就等得久。
+
+## 模型切换（turbo / base）
+
+6GB 显存只能常驻一个 DiT：**turbo** 做生成 / 翻唱 / 重绘，**base** 做分轨 / 加层 / 续写。
+切换是运行时完成的（上游 `POST /v1/init`，本机实测约 9 秒，不重启进程）。
+
+- 顶部下拉：`自动（按任务）` / `Turbo` / `Base`；选高级功能会自动用 base。
+- **提前切换**：切到需要 base 的页签时就开始在后台换模型（700ms 防抖），顶部只显示一行
+  「正在准备 base 模型…」；等点提交时通常已经换好。
+- 6GB 物理上无法两个模型同时常驻，那 ~9 秒消不掉，只能提前掉。
+
+> 分轨/加层/续写需要 `.env` 里开着 `ACESTEP_ON_DEMAND_MODEL_LOAD=true`，
+> 否则带 base 的任务会被上游静默用 turbo 跑（见 `docs/studio/PITFALLS.md` N2）。
 
 ## 目录
 
@@ -87,26 +114,28 @@ src/
 ├── App.vue                 # 两栏外壳（创作 550 + 作品库自适应 + 底部播放条 113）
 ├── router/index.ts         # / → /create
 ├── views/
-│   ├── CreateView.vue      # 左侧创作区（灵感 / 自定义 / 翻唱 / 重绘 四页签）
-│   └── LibraryView.vue     # 右侧作品库（加载/错误/空状态）
+│   ├── CreateView.vue      # 左侧创作区（四页签 + 高级菜单 + 模型下拉）
+│   └── LibraryView.vue     # 右侧作品库（加载/错误/空状态/分轨结果分组）
 ├── composables/
 │   ├── useCreateFlow.ts    # 创作状态机：润色 → 提交 → SSE 进度 → 结果
 │   └── usePreviewBus.ts    # 三处发声源互斥（播放器 / 素材试听 / 波形试听）
 ├── components/
-│   ├── layout/             # PlayerBar（真实 HTMLAudioElement）
-│   ├── create/             # SegmentedTabs / ModelSelect / PromptBox / GenerateButton
-│   │                       # PolishPanel（润色预览可编辑）/ ProgressPanel / ResultPanel
+│   ├── layout/             # PlayerBar（真实 HTMLAudioElement + 真实封面）
+│   ├── create/             # SegmentedTabs（主四段）/ AdvancedMenu（分轨/加层/续写）
+│   │                       # ModelSelect（自动 / turbo / base）
+│   │                       # PromptBox / GenerateButton / PolishPanel / ProgressPanel / ResultPanel
 │   │                       # CustomForm + StyleTagPicker（对齐官方 Custom 结构）
 │   │                       # SourceAudioPicker（素材上传+试听）/ WaveformSelect（波形选区）
-│   │                       # EditForm（翻唱/重绘共用表单）
-│   ├── library/            # SearchBar / TrackRow / TrackMenu（更多菜单）/ TrackInfoDialog / EmptyState
+│   │                       # EditForm（翻唱/重绘）/ StemToolForm（加层/续写）/ ExtractForm（分轨）
+│   ├── library/            # SearchBar / TrackRow / TrackGroupRow（分轨结果）/ TrackMenu /
+│   │                       # TrackInfoDialog / EmptyState
 │   ├── settings/           # SettingsDialog（LLM / 图片模型，保存即生效）
 │   └── ui/                 # AppIcon（统一图标）、AppToast（轻提示）、ConfirmDialog
 ├── api/                    # client / library / generate / events / llm / settings / cover / upload
-│                           # audioFile（上传共用校验）/ assets（素材）
-├── stores/                 # player（真实音频）/ library（真实作品库）/ settings / ui
-├── types/index.ts          # Track / CreateMode / AudioAsset / GeneratePayload / HealthInfo …
-├── utils/format.ts         # 时长格式化
+│                           # audioFile（上传共用校验）/ assets（素材）/ models（模型状态）/ extract（分轨）
+├── stores/                 # player / library / settings / ui / models（模型状态与预热）
+├── types/index.ts          # Track / CreateMode / AudioAsset / ModelInfo / GeneratePayload / StemName …
+├── utils/                  # format.ts（时长）/ groupTracks.ts（分轨折叠成组）
 └── styles/                 # tokens.css（唯一色源）/ base.css / cover.css
 ```
 
@@ -126,9 +155,9 @@ src/
 | 左侧导航栏（创作/探索切换） | **整栏移除**：本机只有「创作」一个入口，作品库同屏可见，导航没有内容可放 |
 | MCP / 开发者中心 / ACE Studio / 探索 / 社交 | 已移除，不做占位入口 |
 | 账号体系 / 升级 | 已移除（单用户本机工具，没有账号） |
-| 上传音频（P4）、翻唱 / 重绘 / 参考音频（P5-a） | ✅ 已实现 |
-| 录音、分轨提取、加层、续写 | 未实现前不放入口（分轨/加层/续写要 2B base 模型，P5-b） |
-| 混搭（Mashup） | 不做：ACE-Step 1.5 没有对应 task_type；将来做 lego 会如实叫「加层」 |
+| 上传音频（P4）、翻唱 / 重绘 / 参考音频（P5-a）、分轨 / 加层 / 续写（P5-b） | ✅ 已实现 |
+| 录音 | 不做：本机没有录音相关需求 |
+| 混搭（Mashup） | 不做：ACE-Step 1.5 没有对应 task_type；lego 如实叫「加层」 |
 | 模型下拉（官方 XL / ACE Music v1 / v1.1） | 本机 6GB 只能跑 2B turbo：连 XL 的 9GB 权重都放不下，所以**不提供 XL 选项**（不留占位） |
 | 作品缩略图（官方是封面图） | 支持上传 / 用图片模型生成；没有封面时用 token 渐变占位 |
 

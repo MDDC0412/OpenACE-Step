@@ -6,7 +6,7 @@
  * - cover：按 id 稳定散列到 1..6 的占位渐变（P4 换真实封面）
  */
 
-import type { Track, TrackSource, TrackStatus } from '@/types'
+import { CREATE_MODES, type CreateMode, type StemName, type Track, type TrackSource, type TrackStatus } from '@/types'
 
 /** `GET /api/library` 里单条记录的原始形状 */
 export interface RawTrack {
@@ -32,6 +32,9 @@ export interface RawTrack {
   /** 真实封面地址（带 ?v=版本号）；后端尚未出封面时缺省/为 null */
   cover_url?: string | null
   source?: string | null
+  /** 分轨结果的分组 id 与音轨名 */
+  group_id?: string | null
+  stem_name?: string | null
 }
 
 const MAX_TITLE = 24
@@ -85,10 +88,12 @@ function coverIndex(id: string): number {
 /** 归一化一条记录 */
 export function toTrack(raw: RawTrack): Track {
   const seed = raw.seed
+  const rawMode = (raw.mode ?? '').trim()
   return {
     id: raw.id,
     status: raw.status,
-    mode: raw.mode === 'inspiration' ? 'inspiration' : 'custom',
+    // 桥接层现在会落 cover/repaint/extract/lego/complete，别再一律塌成 custom
+    mode: (CREATE_MODES as readonly string[]).includes(rawMode) ? (rawMode as CreateMode) : 'custom',
     task_type: raw.task_type ?? 'text2music',
     title: deriveTitle(raw),
     caption: (raw.caption ?? '').trim(),
@@ -107,5 +112,7 @@ export function toTrack(raw: RawTrack): Track {
     cover_url: raw.cover_url ?? null,
     source: (raw.source === 'upload' ? 'upload' : 'generate') as TrackSource,
     cover: coverIndex(raw.id),
+    group_id: raw.group_id ?? null,
+    stem_name: (raw.stem_name as StemName | null | undefined) ?? null,
   }
 }

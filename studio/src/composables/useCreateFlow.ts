@@ -28,9 +28,14 @@ export type FlowStage =
   | 'done'
   | 'failed'
 
-/** 本机 6GB 显存只支持 2B turbo；XL(4B) 权重就要 9GB，明确不提供 */
+/**
+ * 模型下拉选项：`''` = 自动（按任务类型挑）。
+ * 本机 6GB 只有 2B 的 turbo / base 两个模型，切换约 9 秒，见 `stores/models.ts`。
+ */
 export const MODELS: ModelOption[] = [
-  { value: 'acestep-v15-turbo', label: 'ACE-Step v1.5 Turbo', available: true, hint: '2B · 8 步' },
+  { value: '', label: '自动（按任务）', available: true, hint: '生成用 turbo，分轨/加层用 base' },
+  { value: 'acestep-v15-turbo', label: 'v1.5 Turbo', available: true, hint: '生成 / 翻唱 / 重绘 · 快' },
+  { value: 'acestep-v15-base', label: 'v1.5 Base', available: true, hint: '分轨 / 加层 / 续写 · 慢' },
 ]
 
 /** 默认时长（秒），与桥接层下限一致 */
@@ -64,7 +69,8 @@ export function useCreateFlow() {
   const ui = useUiStore()
 
   const mode = ref<CreateMode>('inspiration')
-  const model = ref(MODELS.find((item) => item.available)?.value ?? '')
+  /** 模型选择：'' = 自动（桥接层按 task_type 决定用 turbo 还是 base） */
+  const model = ref('')
   const prompt = ref('')
   const stage = ref<FlowStage>('idle')
   /** 润色草稿（可编辑后提交） */

@@ -36,7 +36,7 @@ export async function submitGenerate(payload: GeneratePayload): Promise<Track> {
     shift: payload.shift ?? 3.0,
     seed: payload.seed ?? null,
     batch_size: payload.batch_size ?? 1,
-    model: payload.model ?? null,
+    model: payload.model || null,
     vocal_language: payload.vocal_language ?? '',
     // 高级编辑（P5）：素材与任务参数，桥接层会再做能力校验
     src_asset_id: payload.src_asset_id ?? null,
@@ -45,6 +45,7 @@ export async function submitGenerate(payload: GeneratePayload): Promise<Track> {
     repainting_start: payload.repainting_start ?? null,
     repainting_end: payload.repainting_end ?? null,
     repaint_strength: payload.repaint_strength ?? REPAINT_STRENGTH_DEFAULT,
+    track_name: payload.track_name ?? null,
   }
   const data = await apiPost<RawTrack>('/api/generate', body)
   return toTrack(data)

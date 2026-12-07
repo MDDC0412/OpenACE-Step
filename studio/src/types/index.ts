@@ -9,16 +9,66 @@
 export type TrackStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 
 /**
- * 创作模式的唯一清单：分段控件、状态机白名单、类型都从这里取，
- * 避免加一个模式要改三处、漏改就静默降级。
+ * 创作模式的唯一清单：主分段四个 + 「高级」里的三个。
+ * 分段控件只展示前四个，后三个从「高级」菜单进入（`PRIMARY_MODES`）。
  */
-export const CREATE_MODES = ['inspiration', 'custom', 'cover', 'repaint'] as const
+export const CREATE_MODES = [
+  'inspiration',
+  'custom',
+  'cover',
+  'repaint',
+  'extract',
+  'lego',
+  'complete',
+] as const
 
-/** 创作模式：灵感（LLM 扩写）/ 自定义（手填参数）/ 翻唱 / 局部重绘 */
+/** 主分段展示的四个模式（顺序即界面顺序） */
+export const PRIMARY_MODES = ['inspiration', 'custom', 'cover', 'repaint'] as const
+/** 「高级」菜单里的三个模式（需要 base 模型） */
+export const ADVANCED_MODES = ['extract', 'lego', 'complete'] as const
+
+/** 创作模式：灵感 / 自定义 / 翻唱 / 重绘 / 分轨 / 加层 / 续写 */
 export type CreateMode = (typeof CREATE_MODES)[number]
 
-/** 生成任务类型：与桥接层 task_type 对齐（turbo 模型只支持前三种） */
-export type TaskType = 'text2music' | 'cover' | 'repaint'
+/** 生成任务类型：与桥接层 task_type 对齐 */
+export type TaskType = 'text2music' | 'cover' | 'repaint' | 'extract' | 'lego' | 'complete'
+
+/** 可提取 / 可加层的音名（上游固定词表，见 webui/stems.py） */
+export type StemName =
+  | 'woodwinds'
+  | 'brass'
+  | 'fx'
+  | 'synth'
+  | 'strings'
+  | 'percussion'
+  | 'keyboard'
+  | 'guitar'
+  | 'bass'
+  | 'drums'
+  | 'backing_vocals'
+  | 'vocals'
+
+/** 音轨名 → 中文名（与桥接层 stems.TRACK_LABELS 一致） */
+export const STEM_LABELS: Record<StemName, string> = {
+  woodwinds: '木管',
+  brass: '铜管',
+  fx: '音效',
+  synth: '合成器',
+  strings: '弦乐',
+  percussion: '打击乐',
+  keyboard: '键盘',
+  guitar: '吉他',
+  bass: '贝斯',
+  drums: '鼓',
+  backing_vocals: '和声',
+  vocals: '主唱',
+}
+
+/** 音轨名清单（顺序与上游一致） */
+export const STEM_NAMES = Object.keys(STEM_LABELS) as StemName[]
+
+/** 一次最多提取几条（与桥接层 stems.MAX_STEMS_PER_REQUEST 一致） */
+export const MAX_STEMS_PER_REQUEST = 6
 
 /** 来源：模型生成 / 用户上传（P4） */
 export type TrackSource = 'generate' | 'upload'
@@ -52,6 +102,26 @@ export interface Track {
   source: TrackSource
   /** 缩略图占位编号 1..6（P4 换真实封面） */
   cover: number
+  /** 分轨结果：同一次提取的多条音轨共享 group_id，stem_name 是这条轨的音轨名 */
+  group_id: string | null
+  stem_name: StemName | null
+}
+
+/** 一个模型的可用性与能力（桥接层 /api/models） */
+export interface ModelInfo {
+  name: string
+  label: string
+  loaded: boolean
+  /** 上游声明的 supported_task_types */
+  tasks: string[]
+}
+
+/** 模型状态：已加载哪个、是否正在切换、上次切换的错误 */
+export interface ModelsState {
+  loaded: string | null
+  warming: string | null
+  last_error: string | null
+  models: ModelInfo[]
 }
 
 /** 作品库筛选维度 */
@@ -115,6 +185,8 @@ export interface GeneratePayload {
   repainting_end?: number | null
   /** 重绘强度 0–1：越高改动越大 */
   repaint_strength?: number
+  /** 分轨 / 加层用的音轨名 */
+  track_name?: StemName | null
 }
 
 /** 翻唱/重绘用的输入素材（POST /api/assets 返回） */

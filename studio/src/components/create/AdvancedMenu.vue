@@ -1,0 +1,201 @@
+<script setup lang="ts">
+/**
+ * AdvancedMenu —— 「高级」下拉：分轨 / 加层 / 续写（都需要 base 模型）。
+ *
+ * 四个主分段放不下七个模式，这三个放进二级菜单。浮层按 PITFALLS L8 的做法
+ * Teleport 到 body + position: fixed，避免被创作区的滚动容器裁掉。
+ */
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+
+import AppIcon from '@/components/ui/AppIcon.vue'
+
+interface MenuOption {
+  value: string
+  label: string
+}
+
+const props = defineProps<{
+  modelValue: string
+  options: MenuOption[]
+  /** 当前是否处于某个高级模式 */
+  active: boolean
+}>()
+
+const emit = defineEmits<{ select: [value: string] }>()
+
+const open = ref(false)
+const trigger = ref<HTMLElement | null>(null)
+const panel = ref<HTMLElement | null>(null)
+const position = ref({ top: 0, left: 0 })
+
+const activeLabel = () => props.options.find((item) => item.value === props.modelValue)?.label
+
+function place(): void {
+  const rect = trigger.value?.getBoundingClientRect()
+  if (!rect) return
+  const width = 188
+  position.value = {
+    top: rect.bottom + 8,
+    // 右对齐触发按钮，但不能超出视口
+    left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+  }
+}
+
+function toggle(): void {
+  open.value = !open.value
+  if (open.value) void nextTick(place)
+}
+
+function select(value: string): void {
+  emit('select', value)
+  open.value = false
+}
+
+function onPointerDown(event: PointerEvent): void {
+  if (!open.value) return
+  const target = event.target as Node | null
+  if (!target) return
+  if (trigger.value?.contains(target) || panel.value?.contains(target)) return
+  open.value = false
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') open.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onPointerDown)
+  document.addEventListener('keydown', onKeydown)
+  window.addEventListener('resize', place)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onPointerDown)
+  document.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', place)
+})
+</script>
+
+<template>
+  <div class="advanced">
+    <button
+      ref="trigger"
+      class="advanced__trigger"
+      :class="{ 'is-active': active }"
+      type="button"
+      aria-haspopup="menu"
+      :aria-expanded="open"
+      @click="toggle"
+    >
+      <span>{{ active ? activeLabel() : '高级' }}</span>
+      <AppIcon name="chevron-down" :size="14" :class="['advanced__chevron', { 'is-open': open }]" />
+    </button>
+
+    <Teleport to="body">
+      <ul
+        v-if="open"
+        ref="panel"
+        class="advanced__menu"
+        role="menu"
+        :style="{ top: position.top + 'px', left: position.left + 'px' }"
+      >
+        <li v-for="option in options" :key="option.value" role="none">
+          <button
+            class="advanced__item"
+            :class="{ 'is-selected': option.value === modelValue }"
+            type="button"
+            role="menuitem"
+            @click="select(option.value)"
+          >
+            {{ option.label }}
+            <AppIcon v-if="option.value === modelValue" name="check" :size="14" />
+          </button>
+        </li>
+        <li class="advanced__note" role="none">这三项需要 base 模型，切换约 9 秒</li>
+      </ul>
+    </Teleport>
+  </div>
+</template>
+
+<style scoped>
+.advanced {
+  position: relative;
+  flex: none;
+}
+
+.advanced__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  font-size: var(--fs-13);
+  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
+}
+
+.advanced__trigger:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
+.advanced__trigger.is-active {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.advanced__chevron {
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.advanced__chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.advanced__menu {
+  position: fixed;
+  z-index: var(--z-dropdown);
+  width: 188px;
+  padding: var(--gap-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+}
+
+.advanced__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-md);
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-thumb);
+  color: var(--text-2);
+  font-size: var(--fs-14);
+  text-align: left;
+}
+
+.advanced__item:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.advanced__item.is-selected {
+  color: var(--text-1);
+}
+
+.advanced__item.is-selected :deep(svg) {
+  color: var(--accent);
+}
+
+.advanced__note {
+  margin-top: 4px;
+  padding: 6px 12px 2px;
+  border-top: 1px solid var(--border);
+  color: var(--text-4);
+  font-size: var(--fs-11);
+  line-height: 1.5;
+}
+</style>

@@ -11,11 +11,13 @@ import { ref } from 'vue'
 import { uploadAudio } from '@/api/upload'
 import EmptyState from '@/components/library/EmptyState.vue'
 import SearchBar from '@/components/library/SearchBar.vue'
+import TrackGroupRow from '@/components/library/TrackGroupRow.vue'
 import TrackRow from '@/components/library/TrackRow.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useLibraryStore } from '@/stores/library'
 import { useSettingsStore } from '@/stores/settings'
 import { useUiStore } from '@/stores/ui'
+import { groupTracks } from '@/utils/groupTracks'
 
 const library = useLibraryStore()
 const settings = useSettingsStore()
@@ -110,7 +112,10 @@ async function onAudioPicked(event: Event): Promise<void> {
             <span class="group__chip">{{ group.label }}</span>
           </div>
           <div class="group__tracks">
-            <TrackRow v-for="track in group.tracks" :key="track.id" :track="track" />
+            <template v-for="entry in groupTracks(group.tracks)" :key="entry.key">
+              <TrackGroupRow v-if="entry.kind === 'stemGroup'" :tracks="entry.tracks" />
+              <TrackRow v-else :track="entry.track" />
+            </template>
           </div>
         </section>
       </template>
