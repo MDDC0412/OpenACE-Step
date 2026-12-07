@@ -10,6 +10,7 @@
 import { computed, ref } from 'vue'
 
 import CustomForm from '@/components/create/CustomForm.vue'
+import EditForm from '@/components/create/EditForm.vue'
 import GenerateButton from '@/components/create/GenerateButton.vue'
 import ModelSelect from '@/components/create/ModelSelect.vue'
 import PolishPanel from '@/components/create/PolishPanel.vue'
@@ -20,11 +21,14 @@ import SegmentedTabs from '@/components/create/SegmentedTabs.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { MODELS, useCreateFlow } from '@/composables/useCreateFlow'
 import { useSettingsStore } from '@/stores/settings'
+import { useUiStore } from '@/stores/ui'
 import type { Track } from '@/types'
 
 const MODES = [
   { value: 'inspiration', label: '灵感' },
   { value: 'custom', label: '自定义' },
+  { value: 'cover', label: '翻唱' },
+  { value: 'repaint', label: '重绘' },
 ]
 
 const {
@@ -54,7 +58,17 @@ const {
 } = useCreateFlow()
 
 const customForm = ref<InstanceType<typeof CustomForm> | null>(null)
+const editForm = ref<InstanceType<typeof EditForm> | null>(null)
 const settings = useSettingsStore()
+const ui = useUiStore()
+
+/** 翻唱 / 重绘的主按钮文案：闲置态要写明这次要做什么 */
+const editLabel = computed(() => {
+  if (stage.value === 'done') return '再来一次'
+  if (stage.value === 'failed') return '重试'
+  if (busy.value) return busyLabel.value
+  return mode.value === 'cover' ? '开始翻唱' : '开始重绘'
+})
 
 /** LLM 是否可用：设置弹窗里读到的最新值优先，其次开机时探测的 health */
 const showLlmHint = computed(
@@ -74,6 +88,16 @@ function onResultUpdated(track: Track): void {
 /** 自定义按钮：直接取表单参数提交 */
 function onCustomClick(): void {
   void generate(customForm.value?.payload)
+}
+
+/** 翻唱/重绘按钮：先过一遍表单的必填检查，再提交 */
+function onEditClick(): void {
+  const problem = editForm.value?.problem
+  if (problem) {
+    ui.notify(problem)
+    return
+  }
+  void generate(editForm.value?.payload)
 }
 </script>
 
@@ -151,6 +175,28 @@ function onCustomClick(): void {
         <CustomForm ref="customForm" />
       </div>
       <GenerateButton :busy="busy" :label="buttonLabel" :busy-label="busyLabel" @click="onCustomClick" />
+    </div>
+
+    <div v-show="mode === 'cover' || mode === 'repaint'" class="create__body create__body--custom">
+      <ProgressPanel
+        v-if="(mode === 'cover' || mode === 'repaint') && (stage === 'submitting' || stage === 'generating' || stage === 'failed')"
+        :elapsed="elapsed"
+        :error="error"
+        :running="running"
+        :submitting="stage === 'submitting'"
+        @cancel="cancel"
+        @retry="retry"
+      />
+      <ResultPanel
+        v-else-if="(mode === 'cover' || mode === 'repaint') && stage === 'done' && result"
+        :track="result"
+        @again="resubmit"
+        @edit="editParams"
+      />
+      <div class="create__form">
+        <EditForm ref="editForm" :mode="mode === 'repaint' ? 'repaint' : 'cover'" />
+      </div>
+      <GenerateButton :busy="busy" :label="editLabel" :busy-label="busyLabel" @click="onEditClick" />
     </div>
   </section>
 </template>

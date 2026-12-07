@@ -146,11 +146,12 @@ export function useCreateFlow() {
   }
 
   function setMode(value: string): void {
-    const next = value === 'custom' ? 'custom' : 'inspiration'
+    const allowed: CreateMode[] = ['inspiration', 'custom', 'cover', 'repaint']
+    const next = allowed.includes(value as CreateMode) ? (value as CreateMode) : 'inspiration'
     if (next === mode.value) return
     mode.value = next
-    // 切页签不打断进行中的任务，但清掉另一种模式的中间态
-    if (!busy.value && stage.value !== 'done') reset()
+    // 切页签不打断进行中的任务；空闲时清掉中间态（上一个页签的结果不属于新页签）
+    if (!busy.value) reset()
   }
 
   /** 编辑润色草稿（PolishPanel 的 v-model） */
@@ -257,18 +258,18 @@ export function useCreateFlow() {
   }
 
   /**
-   * 主按钮：灵感模式先润色再生成（两次点击），自定义模式直接提交。
-   * `customPayload` 由 CustomForm 的 expose 提供。
+   * 主按钮：灵感模式先润色再生成（两次点击）；自定义/翻唱/重绘直接提交表单参数。
+   * `formPayload` 由 CustomForm / EditForm 的 expose 提供。
    */
-  async function generate(customPayload?: GeneratePayload): Promise<void> {
+  async function generate(formPayload?: GeneratePayload): Promise<void> {
     if (busy.value) return
-    if (mode.value === 'custom') {
-      if (!customPayload || !customPayload.caption.trim()) {
+    if (mode.value !== 'inspiration') {
+      if (!formPayload || !formPayload.caption.trim()) {
         ui.notify('先写歌曲描述')
         return
       }
       if (stage.value === 'done') reset()
-      await submit(customPayload)
+      await submit(formPayload)
       return
     }
     if (stage.value === 'preview') {
@@ -326,8 +327,12 @@ export function useCreateFlow() {
     await submit(payload)
   }
 
-  /** 结果区「改参数」：回到润色预览（草稿仍在） */
+  /** 结果区「改参数」：回到润色预览（草稿仍在）；高级编辑模式的参数在表单里，直接回闲置态 */
   function editParams(): void {
+    if (mode.value !== 'inspiration') {
+      reset()
+      return
+    }
     if (draft.value) stage.value = 'preview'
     else reset()
   }

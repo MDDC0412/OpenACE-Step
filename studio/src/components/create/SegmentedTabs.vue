@@ -41,10 +41,9 @@ function select(value: string): void {
 
 <style scoped>
 .segmented {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  width: 249px;
+  display: flex;
+  width: max-content;
+  min-width: 249px;
   height: var(--h-seg);
   flex: none;
   border-radius: var(--radius-pill);
@@ -53,11 +52,14 @@ function select(value: string): void {
 }
 
 .segmented__item {
+  flex: 1 1 auto;
   height: 100%;
+  padding: 0 18px;
   border-radius: var(--radius-pill);
   color: var(--text-2);
   font-size: var(--fs-15);
   font-weight: var(--fw-regular);
+  white-space: nowrap;
   transition:
     background var(--dur) var(--ease-out),
     color var(--dur) var(--ease-out);

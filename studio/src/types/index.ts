@@ -8,8 +8,11 @@
 /** 作品状态：与桥接层 store.STATUS_* 一致 */
 export type TrackStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 
-/** 创作模式：灵感（LLM 扩写）/ 自定义（手填参数） */
-export type CreateMode = 'inspiration' | 'custom'
+/** 创作模式：灵感（LLM 扩写）/ 自定义（手填参数）/ 翻唱 / 局部重绘 */
+export type CreateMode = 'inspiration' | 'custom' | 'cover' | 'repaint'
+
+/** 生成任务类型：与桥接层 task_type 对齐（turbo 模型只支持前三种） */
+export type TaskType = 'text2music' | 'cover' | 'repaint'
 
 /** 来源：模型生成 / 用户上传（P4） */
 export type TrackSource = 'generate' | 'upload'
@@ -93,6 +96,31 @@ export interface GeneratePayload {
   model?: string
   /** 歌词语言（上游 vocal_language）：zh / en / ja …，留空用后端默认值 */
   vocal_language?: string
+  /** 任务类型：默认 text2music */
+  task_type?: TaskType
+  /** 翻唱/重绘的源音频素材 id */
+  src_asset_id?: string | null
+  /** 参考音频素材 id（风格参考，可选） */
+  reference_asset_id?: string | null
+  /** 翻唱还原强度 0–1：越高越接近原曲 */
+  audio_cover_strength?: number
+  /** 重绘区间（秒） */
+  repainting_start?: number | null
+  repainting_end?: number | null
+  /** 重绘强度 0–1：越高改动越大 */
+  repaint_strength?: number
+}
+
+/** 翻唱/重绘用的输入素材（POST /api/assets 返回） */
+export interface AudioAsset {
+  id: string
+  filename: string
+  format: string
+  /** 秒；读不出来时为 null */
+  duration: number | null
+  size: number | null
+  /** 素材音频流地址（带 Range，可直接喂给播放器/波形） */
+  url: string
 }
 
 /** 桥接服务健康信息 */

@@ -9,8 +9,9 @@
 import { computed, nextTick, ref } from 'vue'
 
 import StyleTagPicker from '@/components/create/StyleTagPicker.vue'
+import SourceAudioPicker from '@/components/create/SourceAudioPicker.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
-import type { GeneratePayload } from '@/types'
+import type { AudioAsset, GeneratePayload } from '@/types'
 
 /** 首项空字符串 = 自动（桥接层把空串当「未指定」，不能把「自动」原样提交） */
 const KEY_SCALES = ['', 'C major', 'G major', 'D major', 'A major', 'F major', 'A minor', 'E minor', 'D minor', 'C minor']
@@ -21,6 +22,8 @@ const VOCAL_LANGUAGES: [string, string][] = [['', '自动'], ['zh', '中文'], [
 
 const caption = ref('')
 const lyrics = ref('[instrumental]')
+/** 参考音频：可选的风格参考，走同一套素材上传（不进作品库） */
+const referenceAudio = ref<AudioAsset | null>(null)
 const lyricsEl = ref<HTMLTextAreaElement | null>(null)
 const advancedOpen = ref(false)
 const vocalLanguage = ref('')
@@ -80,6 +83,8 @@ const payload = computed<GeneratePayload>(() => ({
   inference_steps: parseNumber(steps.value, 1, 100) ?? 8,
   seed: parseNumber(seed.value),
   batch_size: parseNumber(batch.value, 1, 2) ?? 1,
+  task_type: 'text2music',
+  reference_asset_id: referenceAudio.value?.id ?? null,
 }))
 
 defineExpose({ payload })
@@ -103,6 +108,18 @@ defineExpose({ payload })
         <button v-for="tag in LYRIC_TAGS" :key="tag" class="quick" type="button" @click="insertLyricTag(tag)">{{ tag }}</button>
       </div>
       <p class="hint">纯器乐写 <code>[instrumental]</code>；可以在标签里写表演提示，例如 <code>[Chorus - 嘶哑嗓音，吉他进入]</code></p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">参考音频</span>
+        <span class="count">可选</span>
+      </div>
+      <SourceAudioPicker
+        v-model="referenceAudio"
+        label="参考音频"
+        hint="给模型一个风格参考：只学气质，不复制旋律与歌词。留空则完全按风格描述生成。"
+      />
     </section>
 
     <section class="card">
