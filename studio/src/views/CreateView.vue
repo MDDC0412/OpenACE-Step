@@ -115,7 +115,7 @@ const modelOptions = computed<ModelOption[]>(() => [
 /**
  * 这一轮真正要用的模型：
  * 高级功能（分轨/加层/续写）**固定用 base** —— 即使下拉里选了 turbo 也不会用它，
- * 否则会先白切一次 turbo、提交时又切回 base（审查发现的抖动来源）。
+ * 否则会先白切一次 turbo、提交时又切回 base，白白多等一次切换。
  */
 const targetModel = computed(() =>
   isAdvancedMode.value ? BASE_MODEL : model.value || TURBO_MODEL,
@@ -260,7 +260,7 @@ function onExtractClick(): void {
 
     <p v-if="missingBase" class="create__hint">
       高级功能需要 base 模型，但本机 checkpoints 里还没有它（约 4.6GB）。
-      先按 HANDOFF-P5 §10 的说明下载，下载完成后这里会自动可用。
+      先下载 base 模型权重（约 4.6GB），完成后这里会自动可用。
     </p>
     <p v-else-if="models.error" class="create__hint create__hint--error">
       模型切换失败：{{ models.error }}（生成仍会按任务自动重试一次）

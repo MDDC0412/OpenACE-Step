@@ -262,29 +262,39 @@ docs/.vitepress/cache/
 docs/en/awesome.md
 package-lock.json
 # ============================================================
-# ACE-Step 本地创作台（本项目新增）
+# 本地创作台（本项目新增）—— 密钥 / 隐私 / 运行数据 / 开发产物
 # ============================================================
-# 运行数据与产物
+
+# 密钥与本地配置（.env.example.local 是不含 Key 的模板，需要入库）
+/.env
+/.env.local
+
+# 运行数据（作品库 / 音频 / 封面 / 素材 / 数据库 / 日志）
 /logs/
 /data/
+/selftest_output/
+*.tmp
+
+# 构建产物与依赖
 /studio/dist/
 /studio/node_modules/
 /studio/.vite/
 # 前端工程需要锁定依赖版本（上面的 package-lock.json 规则是为上游 Python 仓库设的）
 !/studio/package-lock.json
-# 本地配置（含 LLM Key）
-/.env
-# 代码审查留存
+
+# 代码审查留存 / 代码索引 / 本地工具状态
 /.ocr/
-# 自检与临时输出
-/selftest_output/
-*.tmp
+/.codegraph/
+/.claude/
+
+# 初期开发与设计过程文档（交接 / 踩坑 / 审查 / 自检脚本 / 截图）只留本地，不入库
+/docs/studio/
+# 但设计文档（架构 / 功能 / 流程 / 思路）需要入库，显式反向排除
+!/docs/design/
 
 # 生成物：由 install_env.cmd 从 requirements.txt 过滤得到
 /requirements-headless.txt
 
-# 本地第三方二进制（ffmpeg 等）
+# 本地第三方二进制（ffmpeg 等）与上游自带输出目录
 /tools/
-
-# 本项目文档（AGENT/PLAN/REVIEW/HANDOFF/参考图/测量脚本）不入库
-/docs/studio/
+/gradio_outputs/

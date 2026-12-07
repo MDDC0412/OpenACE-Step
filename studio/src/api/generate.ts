@@ -38,7 +38,7 @@ export async function submitGenerate(payload: GeneratePayload): Promise<Track> {
     batch_size: payload.batch_size ?? 1,
     model: payload.model || null,
     vocal_language: payload.vocal_language ?? '',
-    // 高级编辑（P5）：素材与任务参数，桥接层会再做能力校验
+    // 高级编辑：素材与任务参数，桥接层会再做能力校验
     src_asset_id: payload.src_asset_id ?? null,
     reference_asset_id: payload.reference_asset_id ?? null,
     audio_cover_strength: payload.audio_cover_strength ?? COVER_STRENGTH_DEFAULT,

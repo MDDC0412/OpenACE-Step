@@ -1,9 +1,9 @@
 /**
  * 播放器 store：维护播放队列、当前曲目、播放状态、进度与音量。
- * P3 起接真实音频：懒创建一个全 store 复用的 HTMLAudioElement，播放桥接层
+ * 真实音频：懒创建一个全 store 复用的 HTMLAudioElement，播放桥接层
  * /api/audio/{track_id}（支持 Range）；进度/时长/播放态由 timeupdate /
  * loadedmetadata / ended / error / play / pause 事件驱动。
- * 对外接口与 P2 保持一致，仅新增 lastError 与 clearError。
+ * 对外接口保持稳定，只额外暴露 lastError 与 clearError。
  */
 
 import { computed, ref } from 'vue'

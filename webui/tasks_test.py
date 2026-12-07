@@ -59,7 +59,7 @@ class TestCapability(_Base):
         self.assertNotIn("src_audio_path", payload)
 
     def test_base_only_tasks_default_to_base(self) -> None:
-        """P5-b 起：分轨/加层/续写默认自动选 base，不再一律拒绝。"""
+        """分轨/加层/续写默认自动选 base，而不是一律拒绝。"""
         for task_type in ("lego", "extract", "complete"):
             with self.assertRaises(tasks.TaskError) as ctx:
                 tasks.build_payload(self.make_request(task_type=task_type), self.settings)

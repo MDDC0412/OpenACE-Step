@@ -7,7 +7,7 @@ import { defineConfig } from 'vite'
 // 避免有人改了 webui/config.py 里的 STUDIO_PORT 后前端代理静默失效
 const BRIDGE_TARGET = process.env.STUDIO_BRIDGE_URL ?? 'http://127.0.0.1:8187'
 
-// P2：前端只跑 mock 数据，但代理先配好，P3 直接复用相对路径 /api/**
+// 开发代理：前端统一用相对路径 /api/**，由 Vite 转发到桥接层
 export default defineConfig({
   plugins: [vue()],
   resolve: {

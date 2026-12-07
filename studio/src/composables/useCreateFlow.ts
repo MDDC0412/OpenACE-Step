@@ -477,7 +477,7 @@ export function useCreateFlow() {
 
   onBeforeUnmount(detach)
 
-  // 探测 LLM 是否配置：未配置时在创作区给出明确提示（P3 验收项）
+  // 探测 LLM 是否配置：未配置时在创作区给出明确提示
   onMounted(async () => {
     try {
       const health = await fetchHealth()

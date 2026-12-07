@@ -70,7 +70,7 @@ export const STEM_NAMES = Object.keys(STEM_LABELS) as StemName[]
 /** 一次最多提取几条（与桥接层 stems.MAX_STEMS_PER_REQUEST 一致） */
 export const MAX_STEMS_PER_REQUEST = 6
 
-/** 来源：模型生成 / 用户上传（P4） */
+/** 来源：模型生成 / 用户上传 */
 export type TrackSource = 'generate' | 'upload'
 
 /** 一条作品记录 */
@@ -100,7 +100,7 @@ export interface Track {
   /** 真实封面地址；null 表示用占位渐变 */
   cover_url: string | null
   source: TrackSource
-  /** 缩略图占位编号 1..6（P4 换真实封面） */
+  /** 缩略图占位编号 1..6（没有真实封面时的渐变占位） */
   cover: number
   /** 分轨结果：同一次提取的多条音轨共享 group_id，stem_name 是这条轨的音轨名 */
   group_id: string | null

@@ -1,7 +1,7 @@
 /**
  * 作品库 store。
  *
- * 数据来自桥接层 `GET /api/library`（P3 起真实接口）；本模块负责：
+ * 数据来自桥接层 `GET /api/library`；本模块负责：
  * 加载/错误状态、搜索与筛选、「今天 / 更早」分组、生成过程中增量插入。
  */
 
@@ -138,7 +138,7 @@ export const useLibraryStore = defineStore('library', () => {
     return pendingFavorites.value.has(id)
   }
 
-  /** 从列表移除（P4 接 DELETE /api/tracks/{id}） */
+  /** 从列表移除（DELETE /api/tracks/{id}） */
   function removeTrack(id: string): void {
     tracks.value = tracks.value.filter((track) => track.id !== id)
   }

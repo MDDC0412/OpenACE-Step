@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ModelSelect —— 模型下拉（P2 为 mock 选项）。
+ * ModelSelect —— 模型下拉（自动 / turbo / base）。
  *
  * 触发按钮 168×46、1px --surface-3 描边胶囊；菜单右对齐、点击外部或 Esc 关闭。
  * 本机 6GB 显存只有 2B turbo 可用，不可用项标灰并给出说明。

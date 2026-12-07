@@ -2,8 +2,8 @@
  * 桥接层返回体 → 前端 Track 的映射。
  *
  * 桥接层只给「事实字段」（caption/lyrics/状态/地址），标题与封面留给 UI 派生：
- * - title：有结构化歌词时取首行歌词，否则截断 caption（P4 会由用户/LLM 命名）
- * - cover：按 id 稳定散列到 1..6 的占位渐变（P4 换真实封面）
+ * - title：有结构化歌词时取首行歌词，否则截断 caption
+ * - cover：按 id 稳定散列到 1..6 的占位渐变（有真实封面时用图片）
  */
 
 import { CREATE_MODES, type CreateMode, type StemName, type Track, type TrackSource, type TrackStatus } from '@/types'

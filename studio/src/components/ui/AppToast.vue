@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * AppToast —— 全局轻提示（P2 用于「暂未开放」类占位反馈）。
+ * AppToast —— 全局轻提示（一次性的操作反馈）。
  */
 
 import { useUiStore } from '@/stores/ui'

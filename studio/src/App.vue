@@ -4,7 +4,7 @@
  * 本机是单用户、无账号、无云服务的工具，没有导航需求（创作区与作品库同屏可见），
  * 所以不设左侧导航栏：左列创作区（550）+ 右列作品库（自适应），底部播放条横跨两栏。
  *
- * 版式沿用 P2 实测值：页面外距 12 / 栏间距 12 / 面板圆角 32 / 播放条 113；
+ * 版式实测值：页面外距 12 / 栏间距 12 / 面板圆角 32 / 播放条 113；
  * 品牌标识移入创作区顶部（见 CreateView）。
  */
 
@@ -56,7 +56,7 @@ onMounted(async () => {
   player.initialize(library.visibleTracks)
 })
 
-// P3 数据异步到达后补一次（initialize 幂等，队列非空直接返回）
+// 作品库数据异步到达后补一次（initialize 幂等，队列非空直接返回）
 watch(
   () => library.visibleTracks.length,
   () => player.initialize(library.visibleTracks),

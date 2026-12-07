@@ -2,7 +2,7 @@
 
 为什么要预热：6GB 只能常驻一个模型，turbo ↔ base 切换实测约 9 秒。
 前端在用户**打开需要 base 的面板 / 选中 base 模型**时就把切换放到后台开始，
-等真正点「生成」时模型通常已经就绪，用户几乎感觉不到等待（见 HANDOFF-P5 §10）。
+等真正点「生成」时模型通常已经就绪，用户几乎感觉不到等待。
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ async def _wait_until_idle(jobs, timeout: float) -> bool:
     """Wait for in-flight generations to finish; returns whether the queue is idle.
 
     正在生成的 job 和 `/v1/init` 会碰同一个 handler，必须在生成结束后再切模型，
-    否则可能把正在跑的任务打断（P5 审查 high）。
+    否则可能把正在跑的任务打断。
     """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:

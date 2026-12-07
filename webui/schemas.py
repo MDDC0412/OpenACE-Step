@@ -32,7 +32,7 @@ class GenerateRequest(BaseModel):
     # 歌词语言（上游字段 vocal_language，默认 en）；留空则用上游默认值
     vocal_language: str = Field(default="", max_length=8, description="歌词语言，如 zh/en/ja")
 
-    # ---- 高级编辑（P5）：素材与任务专属参数 ----
+    # ---- 高级编辑：素材与任务专属参数 ----
     src_asset_id: str | None = Field(
         default=None, max_length=64, description="翻唱/重绘的源音频素材 id（POST /api/assets 返回）"
     )
