@@ -15,7 +15,7 @@ class GenerateRequest(BaseModel):
 
     caption: str = Field(default="", description="音乐描述")
     lyrics: str = Field(default="", description="歌词，空表示纯音乐")
-    mode: Literal["inspiration", "custom"] = "custom"
+    mode: Literal["inspiration", "custom", "cover", "repaint"] = "custom"
     task_type: Literal["text2music", "cover", "repaint", "lego", "complete", "extract"] = "text2music"
     bpm: int | None = Field(default=None, ge=30, le=300)
     key_scale: str = ""
@@ -29,6 +29,22 @@ class GenerateRequest(BaseModel):
     model: str | None = None
     # 歌词语言（上游字段 vocal_language，默认 en）；留空则用上游默认值
     vocal_language: str = Field(default="", max_length=8, description="歌词语言，如 zh/en/ja")
+
+    # ---- 高级编辑（P5）：素材与任务专属参数 ----
+    src_asset_id: str | None = Field(
+        default=None, max_length=64, description="翻唱/重绘的源音频素材 id（POST /api/assets 返回）"
+    )
+    reference_asset_id: str | None = Field(
+        default=None, max_length=64, description="参考音频素材 id（风格参考，可选）"
+    )
+    audio_cover_strength: float = Field(
+        default=0.7, ge=0.0, le=1.0, description="翻唱还原强度：越高越接近原曲"
+    )
+    repainting_start: float | None = Field(default=None, ge=0.0, description="重绘起点（秒）")
+    repainting_end: float | None = Field(default=None, ge=0.0, description="重绘终点（秒）")
+    repaint_strength: float = Field(
+        default=0.5, ge=0.0, le=1.0, description="重绘强度：越高改动越大（0=尽量保留原曲）"
+    )
 
     def to_backend_payload(self, settings: Settings) -> dict[str, Any]:
         """Convert the request into the upstream ``/release_task`` payload.

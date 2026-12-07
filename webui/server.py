@@ -7,6 +7,7 @@ ACE-Step API on ``ACESTEP_API_BASE`` (default http://127.0.0.1:8001).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -21,6 +22,8 @@ from webui.client import AceStepClient
 from webui.config import get_settings
 from webui.jobs import JobManager
 from webui.routes import router
+from webui.assets import cleanup_assets, cleanup_mirrors
+from webui.routes_assets import router as assets_router
 from webui.routes_audio import router as audio_router
 from webui.routes_cover import router as cover_router
 from webui.routes_events import router as events_router
@@ -39,6 +42,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Prepare database, backend client and job manager for the app lifetime."""
     settings = get_settings()
     store.init_db(settings.db_path)
+    # 清掉上次进程遗留的临时素材镜像（上游只认 %TEMP% 内的路径，这些副本会过期）
+    removed = await asyncio.to_thread(cleanup_mirrors)
+    if removed:
+        logging.getLogger("webui.server").info("清理了 %d 个过期素材临时副本", removed)
+    stale_assets = await asyncio.to_thread(cleanup_assets, settings)
+    if stale_assets:
+        logging.getLogger("webui.server").info("清理了 %d 个过期素材", stale_assets)
     app.state.settings = settings
     client = AceStepClient(settings)
     app.state.client = client
@@ -69,6 +79,7 @@ def create_app() -> FastAPI:
     app.include_router(settings_router)
     app.include_router(cover_router)
     app.include_router(upload_router)
+    app.include_router(assets_router)
     return app
 
 

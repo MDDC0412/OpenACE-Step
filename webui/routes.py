@@ -6,7 +6,7 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException, Request
 
-from webui import store
+from webui import store, tasks
 from webui.audio import resolve_audio_path
 from webui.client import BackendError
 from webui.config import Settings, get_settings
@@ -68,9 +68,11 @@ async def generate(request: Request, body: GenerateRequest) -> dict:
     jobs = request.app.state.jobs
     if not body.caption.strip():
         raise HTTPException(status_code=400, detail="描述（caption）不能为空")
-    if body.task_type != "text2music":
-        raise HTTPException(status_code=400, detail="当前阶段仅支持 text2music，翻唱/重绘/混搭将在 P5 开放")
-    payload = body.to_backend_payload(settings)
+    # 素材复制到临时目录是阻塞 IO（最大 40MB），放到线程里做
+    try:
+        payload = await asyncio.to_thread(tasks.build_payload, body, settings)
+    except tasks.TaskError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     track_id = await asyncio.to_thread(
         store.insert_track,
         settings.db_path,

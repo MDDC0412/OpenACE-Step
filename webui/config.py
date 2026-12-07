@@ -113,8 +113,10 @@ class Settings:
         """按「默认值 ← .env ← data/settings.json」合并配置，并确保数据目录存在。"""
         data_dir = (PROJECT_ROOT / _env_str("DATA_DIR", "data")).resolve()
         audio_dir = data_dir / "audio"
+        assets_dir = data_dir / "assets"
         data_dir.mkdir(parents=True, exist_ok=True)
         audio_dir.mkdir(parents=True, exist_ok=True)
+        assets_dir.mkdir(parents=True, exist_ok=True)
         page = load_raw(data_dir)
         return cls(
             host=_env_str("STUDIO_HOST", "127.0.0.1"),
@@ -140,6 +142,11 @@ class Settings:
             image_path=_page_str(page, "image_path", _env_str("IMG_PATH", "/images/generations")),
             image_timeout=_timeout(page, "image_timeout", "IMG_TIMEOUT", 180.0, 5.0, 600.0),
         )
+
+    @property
+    def assets_dir(self) -> Path:
+        """翻唱/重绘素材目录（由 ``data_dir`` 派生，不单独配置）。"""
+        return self.data_dir / "assets"
 
     def llm_ready(self) -> bool:
         """LLM 是否已配置可用：占位配置（example.com / 空 key）视为未配置。"""
