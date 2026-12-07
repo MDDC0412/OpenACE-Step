@@ -8,6 +8,8 @@ import type { HealthInfo, Track } from '@/types'
 
 /** 可编辑的作品元数据（PATCH /api/tracks/{id}） */
 export interface TrackPatch {
+  /** 歌曲名；空串表示恢复为自动派生（歌词首行 / 描述截断） */
+  title?: string
   caption?: string
   lyrics?: string
   bpm?: number | null

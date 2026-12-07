@@ -260,7 +260,7 @@ async function confirmDelete(): Promise<void> {
             <div class="menu__divider" role="separator" />
             <button class="menu__item" type="button" role="menuitem" @click="openInfo(true)">
               <AppIcon name="music" :size="16" />
-              <span class="menu__text">风格和歌词</span>
+              <span class="menu__text">编辑歌曲信息</span>
             </button>
             <button class="menu__item" type="button" role="menuitem" @click="openInfo(false)">
               <AppIcon name="search" :size="16" />

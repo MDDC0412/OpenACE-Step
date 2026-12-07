@@ -14,6 +14,7 @@ import { formatDuration } from '@/utils/format'
 
 /** 与 src/api/library.ts 的 TrackPatch 结构一致（父级以那份导出类型为准） */
 interface TrackPatch {
+  title?: string
   caption?: string
   lyrics?: string
   bpm?: number | null
@@ -39,7 +40,11 @@ const STATUS_TEXT: Record<Track['status'], string> = {
   failed: '失败',
 }
 
-const form = ref<{ caption: string; lyrics: string }>({ caption: '', lyrics: '' })
+const form = ref<{ title: string; caption: string; lyrics: string }>({
+  title: '',
+  caption: '',
+  lyrics: '',
+})
 
 function close(): void {
   emit('close')
@@ -57,7 +62,11 @@ watch(
       document.removeEventListener('keydown', onKeydown)
       return
     }
-    form.value = { caption: props.track?.caption ?? '', lyrics: props.track?.lyrics ?? '' }
+    form.value = {
+      title: props.track?.title ?? '',
+      caption: props.track?.caption ?? '',
+      lyrics: props.track?.lyrics ?? '',
+    }
     document.addEventListener('keydown', onKeydown)
   },
   { immediate: true },
@@ -78,6 +87,8 @@ function submit(): void {
   const track = props.track
   if (!track || props.saving) return
   const patch: TrackPatch = {}
+  const nextTitle = form.value.title.trim()
+  if (nextTitle !== track.title) patch.title = nextTitle
   if (form.value.caption !== track.caption) patch.caption = form.value.caption
   if (form.value.lyrics !== track.lyrics) patch.lyrics = form.value.lyrics
   emit('save', patch)
@@ -89,7 +100,7 @@ function submit(): void {
     <div v-if="open" class="overlay" @click.self="close">
       <section v-if="track" class="dialog" role="dialog" aria-modal="true" aria-labelledby="track-info-title">
         <header class="dialog__head">
-          <h2 id="track-info-title" class="dialog__title">{{ editable ? '风格和歌词' : '作品详情' }}</h2>
+          <h2 id="track-info-title" class="dialog__title">{{ editable ? '编辑歌曲信息' : '作品详情' }}</h2>
           <button type="button" class="dialog__close" aria-label="关闭" @click="close">
             <AppIcon name="close" :size="16" />
           </button>
@@ -97,6 +108,16 @@ function submit(): void {
 
         <div class="dialog__body">
           <section v-if="editable" class="group">
+            <label class="field">
+              <span class="field__label">歌曲名</span>
+              <input
+                v-model="form.title"
+                class="field__input is-title"
+                maxlength="80"
+                placeholder="给这首歌起个名字"
+              />
+              <span class="field__hint">留空则自动用歌词首行或描述的前 24 个字；作品行、播放器、歌词页都会跟着变。</span>
+            </label>
             <label class="field">
               <span class="field__label">风格描述</span>
               <textarea v-model="form.caption" class="field__input is-caption" maxlength="600" placeholder="描述曲风、情绪、乐器…" />
@@ -108,6 +129,10 @@ function submit(): void {
           </section>
 
           <section v-else class="group">
+            <div class="field">
+              <span class="field__label">歌曲名</span>
+              <p class="readonly">{{ track.title }}</p>
+            </div>
             <div class="field">
               <span class="field__label">风格描述</span>
               <p class="readonly">{{ track.caption || '—' }}</p>
@@ -173,7 +198,9 @@ function submit(): void {
 }
 .field__input:focus { border-color: var(--accent); }
 .field__input.is-caption { height: 88px; }
+.field__input.is-title { height: 38px; }
 .field__input.is-lyrics { height: 140px; }
+.field__hint { color: var(--text-4); font-size: var(--fs-11); line-height: 1.5; }
 .readonly { color: var(--text-2); font-size: var(--fs-13); line-height: var(--lh-normal); white-space: pre-wrap; word-break: break-word; }
 .meta { display: flex; flex-direction: column; gap: 6px; margin: 0; }
 .meta__row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--gap-lg); align-items: baseline; }
