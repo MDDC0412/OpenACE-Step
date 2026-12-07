@@ -65,6 +65,8 @@ export const usePlayerStore = defineStore('player', () => {
   function playSafely(el: HTMLAudioElement): void {
     void el.play().catch((error: unknown) => {
       const name = (error as { name?: string } | null)?.name
+      // 快速切歌时上一次 play() 会被 load() 以 AbortError 打断，属正常现象，不能算失败
+      if (name === 'AbortError') return
       isPlaying.value = false
       lastError.value = name === 'NotAllowedError' ? ERR_AUTOPLAY_BLOCKED : ERR_PLAY_FAILED
     })
@@ -134,8 +136,9 @@ export const usePlayerStore = defineStore('player', () => {
       return
     }
     const el = ensureAudio()
-    // src 与当前曲目不一致（例如刚 initialize 只预置）时先加载再播
-    if (el.getAttribute('src') !== track.audio_url) {
+    // src 与当前曲目不一致（例如刚 initialize 只预置）时先加载再播；
+    // 元素处于 error 状态时也必须重新 load —— 直接 play() 只会再次被拒绝
+    if (el.getAttribute('src') !== track.audio_url || el.error) {
       load(track, true)
       return
     }
@@ -144,10 +147,20 @@ export const usePlayerStore = defineStore('player', () => {
     else el.pause()
   }
 
-  /** 切歌：step=1 下一首、-1 上一首，越界回绕，自动播放 */
+  /** 切歌：step=1 下一首、-1 上一首，越界回绕，自动播放；队列只有一首时停在结尾 */
   function skip(step: 1 | -1): void {
     const len = queue.value.length
     if (len === 0) return
+    if (len === 1) {
+      // 单曲队列不要「播完→重载→再播」死循环
+      isPlaying.value = false
+      audio?.pause()
+      position.value = 0
+      if (audio) {
+        try { audio.currentTime = 0 } catch { /* 元数据未就绪时忽略 */ }
+      }
+      return
+    }
     const target = queue.value[(((currentIndex.value + step) % len) + len) % len]
     if (target) load(target, true)
   }

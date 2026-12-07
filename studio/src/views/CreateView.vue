@@ -80,7 +80,7 @@ function onCustomClick(): void {
         <code>.env</code> 里的 LLM_BASE_URL / LLM_API_KEY 后，这里会自动扩写成结构化参数。
       </p>
 
-      <div v-if="hasPanel" class="create__panel">
+      <div v-if="hasPanel && mode === 'inspiration'" class="create__panel">
         <PolishPanel
           v-if="stage === 'preview' && draft"
           :model-value="draft"
@@ -110,6 +110,21 @@ function onCustomClick(): void {
     </div>
 
     <div v-show="mode === 'custom'" class="create__body create__body--custom">
+      <ProgressPanel
+        v-if="mode === 'custom' && (stage === 'submitting' || stage === 'generating' || stage === 'failed')"
+        :elapsed="elapsed"
+        :error="error"
+        :running="running"
+        :submitting="stage === 'submitting'"
+        @cancel="cancel"
+        @retry="retry"
+      />
+      <ResultPanel
+        v-else-if="mode === 'custom' && stage === 'done' && result"
+        :track="result"
+        @again="resubmit"
+        @edit="editParams"
+      />
       <div class="create__form">
         <CustomForm ref="customForm" />
       </div>

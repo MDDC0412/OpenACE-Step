@@ -79,15 +79,24 @@ export const useLibraryStore = defineStore('library', () => {
     () => tracks.value.filter((track) => track.status === 'queued' || track.status === 'running').length,
   )
 
-  /** 从桥接层重新拉取作品库 */
-  async function refresh(): Promise<void> {
-    loading.value = true
+  /** 从桥接层重新拉取作品库；silent=true 用于后台轮询（不闪 loading、失败不清列表） */
+  async function refresh(options: { silent?: boolean } = {}): Promise<void> {
+    const silent = options.silent ?? false
+    if (!silent) loading.value = true
     try {
-      tracks.value = await fetchLibrary()
+      const incoming = await fetchLibrary()
+      // 服务端 P4 才有收藏接口：刷新时保留本地「已喜欢」，避免生成期间每 4s 被覆盖回去
+      const favorites = new Set(
+        tracks.value.filter((track) => track.favorite).map((track) => track.id),
+      )
+      tracks.value = incoming.map((track) =>
+        favorites.has(track.id) ? { ...track, favorite: true } : track,
+      )
       error.value = null
       loaded.value = true
     } catch (err) {
-      error.value = err instanceof ApiError ? err.message : '加载作品库失败'
+      // 已有数据时不做整页错误（轮询期间的瞬时失败不该清空列表）
+      if (!loaded.value) error.value = err instanceof ApiError ? err.message : '加载作品库失败'
     } finally {
       loading.value = false
     }

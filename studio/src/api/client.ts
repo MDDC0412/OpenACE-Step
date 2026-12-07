@@ -26,6 +26,18 @@ interface RequestOptions {
   timeoutMs?: number
 }
 
+/** 把 FastAPI 的 detail 转成一行中文（pydantic 422 时 detail 是对象数组） */
+function formatDetail(detail: unknown, status: number): string {
+  if (typeof detail === 'string' && detail.trim()) return detail
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => (item as { msg?: string } | null)?.msg)
+      .filter((item): item is string => Boolean(item))
+    if (messages.length > 0) return `请求参数不合法：${messages.join('；')}`
+  }
+  return `请求失败（HTTP ${status}）`
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT_MS } = options
   const controller = new AbortController()
@@ -45,8 +57,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       parsed = null
     }
     if (!response.ok) {
-      const detail = (parsed as { detail?: string } | null)?.detail
-      throw new ApiError(detail || `请求失败（HTTP ${response.status}）`, response.status)
+      const detail = (parsed as { detail?: unknown } | null)?.detail
+      throw new ApiError(formatDetail(detail, response.status), response.status)
     }
     if (parsed === null) {
       throw new ApiError('桥接服务返回了非 JSON 内容', response.status)

@@ -119,6 +119,8 @@ function onCompositionEnd(event: Event): void {
   align-items: center;
   justify-content: center;
   gap: var(--gap-sm);
+  width: 75px;
+  padding: 0 16px;
   border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--text-2);

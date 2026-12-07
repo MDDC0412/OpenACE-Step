@@ -58,12 +58,15 @@ export function useCreateFlow() {
   let elapsedTimer: ReturnType<typeof setInterval> | null = null
   let startedAt = 0
   let lastPayload: GeneratePayload | null = null
+  /** 当前这一轮的令牌：取消/重开时自增，用来丢弃过期的异步结果 */
+  let runId = 0
 
   const busy = computed(
     () => stage.value === 'polishing' || stage.value === 'submitting' || stage.value === 'generating',
   )
   const running = computed(() => stage.value === 'generating' || stage.value === 'submitting')
-  const hasPanel = computed(() => stage.value !== 'idle')
+  /** 润色中不显示下方面板（按钮自带「润色中…」状态），避免输入卡突然收缩 */
+  const hasPanel = computed(() => stage.value !== 'idle' && stage.value !== 'polishing')
 
   const buttonLabel = computed(() => {
     switch (stage.value) {
@@ -155,14 +158,17 @@ export function useCreateFlow() {
       ui.notify('先写一句灵感描述')
       return
     }
+    const myRun = ++runId
     stage.value = 'polishing'
     error.value = null
     try {
       const polished = await polishInspiration(text)
+      if (myRun !== runId) return
       draft.value = polished
       polishedBy.value = polished.model
       stage.value = 'preview'
     } catch (err) {
+      if (myRun !== runId) return
       if (isLlmUnavailable(err)) {
         // 降级：不阻塞出歌，直接用用户原话作为描述
         draft.value = {
@@ -187,21 +193,26 @@ export function useCreateFlow() {
 
   /** 第二步：提交生成并订阅进度 */
   async function submit(payload: GeneratePayload): Promise<void> {
+    const myRun = ++runId
     stage.value = 'submitting'
     error.value = null
-    lastPayload = payload
+    lastPayload = { ...payload, model: payload.model ?? model.value }
     try {
-      const track = await submitGenerate(payload)
+      const track = await submitGenerate(lastPayload)
+      // 期间用户点了「取消」就别再推进状态
+      if (myRun !== runId) return
       result.value = track
       library.upsert(track)
       stage.value = 'generating'
       startElapsed()
       unsubscribe = subscribeTrack(track.id, {
         onSnapshot: (snapshot) => {
+          if (myRun !== runId) return
           result.value = snapshot
           library.upsert(snapshot)
         },
         onDone: (done) => {
+          if (myRun !== runId) return
           detach()
           result.value = done
           library.upsert(done)
@@ -209,12 +220,14 @@ export function useCreateFlow() {
           void library.refresh()
         },
         onError: (message) => {
+          if (myRun !== runId) return
           detach()
           error.value = message
           stage.value = 'failed'
         },
       })
     } catch (err) {
+      if (myRun !== runId) return
       error.value = err instanceof ApiError ? err.message : '提交失败'
       stage.value = 'failed'
     }
@@ -235,12 +248,6 @@ export function useCreateFlow() {
       await submit(customPayload)
       return
     }
-    if (stage.value === 'polishing' || stage.value === 'submitting') return
-    if (stage.value === 'idle' || stage.value === 'done' || stage.value === 'failed') {
-      if (stage.value !== 'idle') reset()
-      await runPolish()
-      return
-    }
     if (stage.value === 'preview') {
       const payload = payloadFromDraft()
       if (!payload) {
@@ -248,7 +255,15 @@ export function useCreateFlow() {
         return
       }
       await submit(payload)
+      return
     }
+    // 失败后主按钮就是「重试」，与进度面板里的重试保持同一行为
+    if (stage.value === 'failed') {
+      await retry()
+      return
+    }
+    if (stage.value === 'done') reset()
+    await runPolish()
   }
 
   /** 重新润色（用当前提示词覆盖草稿） */
@@ -260,10 +275,21 @@ export function useCreateFlow() {
     await runPolish()
   }
 
-  /** 失败后重试上一次提交 */
+  /** 失败后重试：有上次提交就重提，只有润色失败过就重新润色 */
   async function retry(): Promise<void> {
-    if (!lastPayload || busy.value) return
-    await submit(lastPayload)
+    if (busy.value) return
+    if (lastPayload) {
+      await submit(lastPayload)
+      return
+    }
+    if (draft.value) {
+      const payload = payloadFromDraft()
+      if (payload) {
+        await submit(payload)
+        return
+      }
+    }
+    await runPolish()
   }
 
   /** 结果区「再来一次」：用当前草稿参数重新生成（换新随机种子） */
@@ -283,22 +309,24 @@ export function useCreateFlow() {
     else reset()
   }
 
-  /** 取消：断开 SSE 并让桥接层丢弃该行（DELETE 会同时取消轮询） */
+  /** 取消：作废本轮令牌 + 断开 SSE + 让桥接层丢弃该行（DELETE 会同时取消轮询） */
   async function cancel(): Promise<void> {
+    // 先作废令牌：提交/润色请求即使在飞行中，回来后也不会再把状态推回 generating
+    runId += 1
     const trackId = result.value?.id
     detach()
-    if (trackId) {
-      try {
-        await apiDelete(`/api/tracks/${trackId}`)
-      } catch {
-        /* 任务可能已结束或已被删除，忽略 */
-      }
-      library.removeTrack(trackId)
-    }
+    lastPayload = null
     stage.value = 'idle'
     result.value = null
     error.value = null
     ui.notify('已取消生成')
+    if (!trackId) return
+    try {
+      await apiDelete(`/api/tracks/${trackId}`)
+    } catch {
+      /* 任务可能已结束或已被删除，忽略 */
+    }
+    library.removeTrack(trackId)
   }
 
   onBeforeUnmount(detach)

@@ -31,8 +31,8 @@ const library = useLibraryStore()
       <!-- 首次加载 -->
       <p v-if="library.loading && !library.loaded" class="library__hint">正在读取作品库…</p>
 
-      <!-- 桥接服务没起来 / 请求失败 -->
-      <div v-else-if="library.error" class="library__error">
+      <!-- 桥接服务没起来 / 请求失败（已有数据时不整页报错，避免轮询瞬时失败清空列表） -->
+      <div v-else-if="library.error && !library.loaded" class="library__error">
         <p class="library__error-title">作品库加载失败</p>
         <p class="library__error-detail">{{ library.error }}</p>
         <button class="library__retry" type="button" @click="library.refresh()">

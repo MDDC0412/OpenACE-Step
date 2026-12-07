@@ -26,7 +26,9 @@ function play(): void {
     )
     return
   }
-  player.playTrack(props.track, library.visibleTracks)
+  // 队列只放「可播放」的作品，避免切下一首时落到生成中/失败的行上
+  const playable = library.visibleTracks.filter((item) => item.status === 'succeeded')
+  player.playTrack(props.track, playable)
 }
 </script>
 

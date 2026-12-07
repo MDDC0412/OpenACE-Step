@@ -46,6 +46,22 @@ export function subscribeTrack(trackId: string, handlers: TrackEventHandlers): (
     handlers.onClose?.()
   }
 
+  /** 快照或 done 里若已是终态，直接收尾（服务端对已完成任务只发 snapshot + close） */
+  const settleIfTerminal = (track: Track): boolean => {
+    if (track.status === 'succeeded') {
+      handlers.onDone?.(track)
+      finish()
+      return true
+    }
+    if (track.status === 'failed') {
+      reportedError = true
+      handlers.onError?.(track.error || '生成失败')
+      finish()
+      return true
+    }
+    return false
+  }
+
   source.onmessage = (message: MessageEvent<string>) => {
     let event: ServerEvent
     try {
@@ -54,9 +70,13 @@ export function subscribeTrack(trackId: string, handlers: TrackEventHandlers): (
       return
     }
     switch (event.type) {
-      case 'snapshot':
-        if (event.track) handlers.onSnapshot?.(toTrack(event.track))
+      case 'snapshot': {
+        if (!event.track) break
+        const snapshot = toTrack(event.track)
+        if (settleIfTerminal(snapshot)) break
+        handlers.onSnapshot?.(snapshot)
         break
+      }
       case 'progress':
       case 'status':
         handlers.onProgress?.()
@@ -68,6 +88,8 @@ export function subscribeTrack(trackId: string, handlers: TrackEventHandlers): (
       case 'error':
         reportedError = true
         handlers.onError?.(event.message ?? '生成失败')
+        // 服务端正常情况下会补 close；这里主动收尾，避免漏发 close 时 EventSource 自动重连后反复订阅
+        finish()
         break
       case 'close':
         finish()

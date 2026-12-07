@@ -23,13 +23,29 @@ const player = usePlayerStore()
 
 /** 有任务在跑时轮询作品库（SSE 只覆盖本次页面发起的任务，刷新后要靠轮询兜底） */
 const POLL_MS = 4000
+/** 轮询上限：10 分钟后停掉，避免僵死行导致整会话每 4 秒拉一次 */
+const POLL_MAX_MS = 10 * 60 * 1000
 let pollTimer: ReturnType<typeof setInterval> | null = null
+let pollStartedAt = 0
 
 function stopPolling(): void {
   if (pollTimer !== null) {
     clearInterval(pollTimer)
     pollTimer = null
   }
+}
+
+function startPolling(): void {
+  if (pollTimer !== null) return
+  pollStartedAt = Date.now()
+  pollTimer = setInterval(() => {
+    if (Date.now() - pollStartedAt > POLL_MAX_MS) {
+      stopPolling()
+      return
+    }
+    // 静默刷新：不闪 loading，失败也不清空列表
+    void library.refresh({ silent: true })
+  }, POLL_MS)
 }
 
 onMounted(async () => {
@@ -53,11 +69,8 @@ watch(
 watch(
   () => library.runningCount,
   (count) => {
-    if (count > 0 && pollTimer === null) {
-      pollTimer = setInterval(() => void library.refresh(), POLL_MS)
-    } else if (count === 0) {
-      stopPolling()
-    }
+    if (count > 0) startPolling()
+    else stopPolling()
   },
 )
 
