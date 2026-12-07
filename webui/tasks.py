@@ -131,5 +131,17 @@ def build_payload(body: GenerateRequest, settings: Settings) -> dict[str, Any]:
     if task_type == "cover":
         _apply_cover(payload, body)
     else:
-        _apply_repaint(payload, body, source_duration if isinstance(source_duration, (int, float)) else None)
+        _apply_repaint(
+            payload,
+            body,
+            source_duration if isinstance(source_duration, (int, float)) else None,
+        )
+    logger.info(
+        "组装高级编辑任务：task_type=%s 源音频=%s 时长=%s 区间=%s-%s",
+        task_type,
+        payload["src_audio_path"],
+        payload.get("audio_duration"),
+        payload.get("repainting_start"),
+        payload.get("repainting_end"),
+    )
     return payload

@@ -123,17 +123,28 @@ def load_asset(settings: Settings, asset_id: str | None) -> dict[str, Any] | Non
 
 
 def delete_asset(settings: Settings, asset_id: str) -> bool:
-    """Delete an asset's audio and metadata; returns whether anything was removed."""
+    """Delete an asset's audio and metadata; returns whether anything was removed.
+
+    先删音频，只有音频确实不在了才删元数据：否则会留下「没有记录、也没法再删」的孤儿文件
+    （``asset_file`` 依赖元数据才能解析路径，清理任务也只扫描 ``*.json``）。
+    """
     path = asset_file(settings, asset_id)
     meta_path = _meta_path(settings, asset_id)
     removed = False
-    for candidate in (path, meta_path):
-        if candidate is not None and candidate.exists():
-            try:
-                candidate.unlink()
-                removed = True
-            except OSError as exc:  # 被占用时不要假装删掉了
-                logger.warning("删除素材文件失败 %s：%s", candidate, exc)
+    audio_gone = True
+    if path is not None and path.exists():
+        try:
+            path.unlink()
+            removed = True
+        except OSError as exc:  # 被占用时不要假装删掉了
+            audio_gone = False
+            logger.warning("删除素材音频失败 %s：%s", path, exc)
+    if audio_gone and meta_path.exists():
+        try:
+            meta_path.unlink()
+            removed = True
+        except OSError as exc:
+            logger.warning("删除素材元数据失败 %s：%s", meta_path, exc)
     return removed
 
 
@@ -176,7 +187,9 @@ def mirror_for_backend(settings: Settings, meta: dict[str, Any]) -> Path | None:
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / source.name
     try:
-        shutil.copy2(source, target)
+        # 用 copyfile 而不是 copy2：不要保留源文件的 mtime，
+        # 否则临时副本的 mtime 是「素材上传时间」，cleanup_mirrors 会提前/延后清理
+        shutil.copyfile(source, target)
     except OSError as exc:
         logger.error("复制素材到临时目录失败 %s：%s", source, exc)
         return None
@@ -228,9 +241,11 @@ def cleanup_assets(settings: Settings, ttl_seconds: int = ASSET_TTL_SECONDS) -> 
     for meta_path in directory.glob("*.json"):
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            created_at = int(meta.get("created_at") or 0) if isinstance(meta, dict) else 0
+        except (OSError, ValueError, TypeError):
+            # 手工改坏/截断的 sidecar 不该让整个清理流程崩掉
             continue
-        if not isinstance(meta, dict) or int(meta.get("created_at") or 0) > deadline:
+        if created_at > deadline:
             continue
         if delete_asset(settings, str(meta.get("id") or "")):
             removed += 1

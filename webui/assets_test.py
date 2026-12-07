@@ -79,6 +79,22 @@ class TestAssetStore(_Base):
         self.assertIsNone(assets.load_asset(self.settings, meta["id"]))
         self.assertFalse(assets.delete_asset(self.settings, meta["id"]))
 
+    def test_delete_keeps_meta_when_audio_is_locked(self) -> None:
+        """音频删不掉时保留元数据，否则会留下既查不到、也删不掉的孤儿文件。"""
+        meta = assets.save_asset(self.settings, FAKE_MP3, "a.mp3", "mp3", 3.0)
+        audio_path = assets.asset_file(self.settings, meta["id"])
+        real_unlink = Path.unlink
+
+        def fake_unlink(target, *args, **kwargs):
+            if target == audio_path:
+                raise OSError("file in use")
+            return real_unlink(target, *args, **kwargs)
+
+        with patch.object(Path, "unlink", fake_unlink):
+            self.assertFalse(assets.delete_asset(self.settings, meta["id"]))
+        self.assertIsNotNone(assets.load_asset(self.settings, meta["id"]))
+        self.assertTrue(audio_path.is_file())
+
     def test_mirror_copies_into_temp_dir(self) -> None:
         """镜像写到临时目录，内容一致（上游只接受临时目录内的绝对路径）。"""
         meta = assets.save_asset(self.settings, FAKE_MP3, "a.mp3", "mp3", 3.0)
