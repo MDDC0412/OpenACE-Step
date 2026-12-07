@@ -1,12 +1,17 @@
 /**
- * 浏览器端音频文件处理：大小/格式校验 + 读成 base64。
+ * 浏览器端音频文件处理：大小/格式校验 + 读成 base64 + 上传。
  *
  * `/api/upload`（进作品库）和 `/api/assets`（翻唱/重绘素材）规则一致，
- * 所以放这里共用，避免两处阈值写岔。
+ * 所以放这里共用，避免两处阈值/格式列表写岔。
  */
+
+import { apiPost } from '@/api/client'
 
 /** 与后端上限一致（40MB） */
 export const MAX_UPLOAD_BYTES = 40 * 1024 * 1024
+
+/** 音频上传的默认超时（文件大 + 后端要分析/落盘） */
+export const AUDIO_UPLOAD_TIMEOUT_MS = 180_000
 
 const ALLOWED_MIME = new Set([
   'audio/mpeg',
@@ -48,4 +53,27 @@ export function readAsBase64(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('读取文件失败，请重试'))
     reader.readAsDataURL(file)
   })
+}
+
+/**
+ * 把音频文件读成 base64 并 POST 到指定接口。
+ *
+ * @param path 接口路径，例如 `/api/upload`、`/api/assets`
+ * @param file 浏览器选中的文件
+ * @param timeoutHint 超时提示语（上传类接口可以给更贴切的文案）
+ * @returns 接口返回的 JSON
+ */
+export async function postAudioFile<T>(
+  path: string,
+  file: File,
+  timeoutHint: string,
+): Promise<T> {
+  assertAudioFile(file)
+  const data = await readAsBase64(file)
+  return apiPost<T>(
+    path,
+    { data, filename: file.name, mime: (file.type || '').toLowerCase() },
+    AUDIO_UPLOAD_TIMEOUT_MS,
+    timeoutHint,
+  )
 }

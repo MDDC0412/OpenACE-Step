@@ -9,6 +9,11 @@
  */
 import { computed, ref, watch } from 'vue'
 
+import {
+  COVER_STRENGTH_DEFAULT,
+  MIN_REPAINT_SECONDS,
+  REPAINT_STRENGTH_DEFAULT,
+} from '@/api/generate'
 import SourceAudioPicker from '@/components/create/SourceAudioPicker.vue'
 import StyleTagPicker from '@/components/create/StyleTagPicker.vue'
 import WaveformSelect from '@/components/create/WaveformSelect.vue'
@@ -16,16 +21,11 @@ import type { AudioAsset, GeneratePayload } from '@/types'
 
 const props = defineProps<{ mode: 'cover' | 'repaint' }>()
 
-/** 翻唱默认 0.7：明显是同一首歌，但风格已经换成描述里的样子 */
-const DEFAULT_COVER_STRENGTH = 0.7
-/** 重绘默认 0.5：介于「尽量保留」和「放开重画」之间 */
-const DEFAULT_REPAINT_STRENGTH = 0.5
-
 const source = ref<AudioAsset | null>(null)
 const caption = ref('')
 const lyrics = ref('[instrumental]')
-const coverStrength = ref(DEFAULT_COVER_STRENGTH)
-const repaintStrength = ref(DEFAULT_REPAINT_STRENGTH)
+const coverStrength = ref(COVER_STRENGTH_DEFAULT)
+const repaintStrength = ref(REPAINT_STRENGTH_DEFAULT)
 const selection = ref<{ start: number; end: number } | null>(null)
 
 // 换了源音频，旧选区必然失效
@@ -51,9 +51,10 @@ const problem = computed<string | null>(() => {
   if (!caption.value.trim()) return '写一句目标风格描述'
   if (props.mode === 'repaint') {
     if (!selection.value) return '在波形上选一段要重绘的区间'
-    if (selection.value.end - selection.value.start < 0.5) return '重绘区间至少 0.5 秒'
+    if (selection.value.end - selection.value.start < MIN_REPAINT_SECONDS) {
+      return `重绘区间至少 ${MIN_REPAINT_SECONDS} 秒`
+    }
   }
-  if (props.mode === 'cover' && coverStrength.value <= 0) return '还原强度为 0 等于随机生成，建议 0.3 以上'
   return null
 })
 

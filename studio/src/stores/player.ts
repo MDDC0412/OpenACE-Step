@@ -9,6 +9,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
+import { stopOtherPreviews } from '@/composables/usePreviewBus'
 import type { Track } from '@/types'
 
 const ERR_NO_AUDIO = '该作品还没有可播放的音频'
@@ -63,6 +64,8 @@ export const usePlayerStore = defineStore('player', () => {
 
   /** 播放失败不抛未捕获的 Promise 错误：统一落到 lastError 供 UI 提示 */
   function playSafely(el: HTMLAudioElement): void {
+    // 主播放器开始播，先把素材试听/波形试听停掉，避免两路声音叠加
+    stopOtherPreviews()
     void el.play().catch((error: unknown) => {
       const name = (error as { name?: string } | null)?.name
       // 快速切歌时上一次 play() 会被 load() 以 AbortError 打断，属正常现象，不能算失败
@@ -145,6 +148,12 @@ export const usePlayerStore = defineStore('player', () => {
     lastError.value = null
     if (el.paused) playSafely(el)
     else el.pause()
+  }
+
+  /** 暂停当前播放（不改队列/当前曲目）：供素材试听等临时播放让路 */
+  function pause(): void {
+    audio?.pause()
+    isPlaying.value = false
   }
 
   /** 切歌：step=1 下一首、-1 上一首，越界回绕，自动播放；队列只有一首时停在结尾 */
@@ -247,7 +256,7 @@ export const usePlayerStore = defineStore('player', () => {
   return {
     queue, currentId, isPlaying, position, duration, volume, muted, lastError,
     current, progress, currentIndex, hasQueue, volumePercent,
-    initialize, playTrack, toggle, next, prev, seek, setVolume, toggleMute,
+    initialize, playTrack, toggle, pause, next, prev, seek, setVolume, toggleMute,
     isCurrent, clearError, syncQueue, clearTrack, removeFromQueue,
   }
 })

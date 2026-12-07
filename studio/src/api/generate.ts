@@ -14,6 +14,13 @@ import { apiPost } from '@/api/client'
 import { toTrack, type RawTrack } from '@/api/mappers'
 import type { GeneratePayload, Track } from '@/types'
 
+/** 翻唱还原强度默认值：明显是同一首歌，但风格已换成描述里的样子 */
+export const COVER_STRENGTH_DEFAULT = 0.7
+/** 重绘强度默认值：介于「尽量保留」与「放开重画」之间 */
+export const REPAINT_STRENGTH_DEFAULT = 0.5
+/** 重绘选区的最小长度（秒），与桥接层 tasks.MIN_REGION_SECONDS 保持一致 */
+export const MIN_REPAINT_SECONDS = 0.5
+
 /** 提交生成任务，返回刚落库的作品记录 */
 export async function submitGenerate(payload: GeneratePayload): Promise<Track> {
   const body = {
@@ -34,10 +41,10 @@ export async function submitGenerate(payload: GeneratePayload): Promise<Track> {
     // 高级编辑（P5）：素材与任务参数，桥接层会再做能力校验
     src_asset_id: payload.src_asset_id ?? null,
     reference_asset_id: payload.reference_asset_id ?? null,
-    audio_cover_strength: payload.audio_cover_strength ?? 0.7,
+    audio_cover_strength: payload.audio_cover_strength ?? COVER_STRENGTH_DEFAULT,
     repainting_start: payload.repainting_start ?? null,
     repainting_end: payload.repainting_end ?? null,
-    repaint_strength: payload.repaint_strength ?? 0.5,
+    repaint_strength: payload.repaint_strength ?? REPAINT_STRENGTH_DEFAULT,
   }
   const data = await apiPost<RawTrack>('/api/generate', body)
   return toTrack(data)

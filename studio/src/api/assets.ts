@@ -6,22 +6,13 @@
  * 桥接层负责把它转换成上游能接受的临时路径。
  */
 
-import { apiDelete, apiPost } from '@/api/client'
-import { assertAudioFile, readAsBase64 } from '@/api/audioFile'
+import { apiDelete } from '@/api/client'
+import { postAudioFile } from '@/api/audioFile'
 import type { AudioAsset } from '@/types'
 
-const UPLOAD_TIMEOUT_MS = 180_000
-
 /** 上传一段素材音频，返回素材记录（含可播放的 `url`） */
-export async function uploadAsset(file: File): Promise<AudioAsset> {
-  assertAudioFile(file)
-  const data = await readAsBase64(file)
-  return apiPost<AudioAsset>(
-    '/api/assets',
-    { data, filename: file.name, mime: (file.type || '').toLowerCase() },
-    UPLOAD_TIMEOUT_MS,
-    '上传超时：文件较大，请稍后重试',
-  )
+export function uploadAsset(file: File): Promise<AudioAsset> {
+  return postAudioFile<AudioAsset>('/api/assets', file, '上传超时：文件较大，请稍后重试')
 }
 
 /** 删除素材；失败不抛错（素材过期时删不掉很正常） */
@@ -31,9 +22,4 @@ export async function deleteAsset(id: string): Promise<void> {
   } catch {
     /* 已过期或已被清理，忽略 */
   }
-}
-
-/** 素材音频的流地址（WaveSurfer / <audio> 直接用） */
-export function assetUrl(asset: AudioAsset | null): string | null {
-  return asset ? asset.url : null
 }

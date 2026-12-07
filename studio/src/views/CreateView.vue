@@ -22,14 +22,17 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 import { MODELS, useCreateFlow } from '@/composables/useCreateFlow'
 import { useSettingsStore } from '@/stores/settings'
 import { useUiStore } from '@/stores/ui'
-import type { Track } from '@/types'
+import { CREATE_MODES, type CreateMode, type Track } from '@/types'
 
-const MODES = [
-  { value: 'inspiration', label: '灵感' },
-  { value: 'custom', label: '自定义' },
-  { value: 'cover', label: '翻唱' },
-  { value: 'repaint', label: '重绘' },
-]
+/** 页签文案与模式清单分开：清单只有一份（types.CREATE_MODES），这里只负责中文名 */
+const MODE_LABELS: Record<CreateMode, string> = {
+  inspiration: '灵感',
+  custom: '自定义',
+  cover: '翻唱',
+  repaint: '重绘',
+}
+
+const MODES = CREATE_MODES.map((value) => ({ value, label: MODE_LABELS[value] }))
 
 const {
   mode,
@@ -61,6 +64,9 @@ const customForm = ref<InstanceType<typeof CustomForm> | null>(null)
 const editForm = ref<InstanceType<typeof EditForm> | null>(null)
 const settings = useSettingsStore()
 const ui = useUiStore()
+
+/** 翻唱/重绘共用同一套「高级编辑」区块，判断集中在这里 */
+const isEditMode = computed(() => mode.value === 'cover' || mode.value === 'repaint')
 
 /** 翻唱 / 重绘的主按钮文案：闲置态要写明这次要做什么 */
 const editLabel = computed(() => {
@@ -177,18 +183,18 @@ function onEditClick(): void {
       <GenerateButton :busy="busy" :label="buttonLabel" :busy-label="busyLabel" @click="onCustomClick" />
     </div>
 
-    <div v-show="mode === 'cover' || mode === 'repaint'" class="create__body create__body--custom">
+    <div v-show="isEditMode" class="create__body create__body--custom">
       <ProgressPanel
-        v-if="(mode === 'cover' || mode === 'repaint') && (stage === 'submitting' || stage === 'generating' || stage === 'failed')"
+        v-if="isEditMode && (stage === 'submitting' || stage === 'generating' || stage === 'failed')"
         :elapsed="elapsed"
         :error="error"
         :running="running"
         :submitting="stage === 'submitting'"
         @cancel="cancel"
-        @retry="retry"
+        @retry="onEditClick"
       />
       <ResultPanel
-        v-else-if="(mode === 'cover' || mode === 'repaint') && stage === 'done' && result"
+        v-else-if="isEditMode && stage === 'done' && result"
         :track="result"
         @again="resubmit"
         @edit="editParams"

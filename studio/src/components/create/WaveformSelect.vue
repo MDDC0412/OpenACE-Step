@@ -10,6 +10,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import WaveSurfer from 'wavesurfer.js'
 import RegionsPlugin from 'wavesurfer.js/plugins/regions'
 
+import { registerPreviewStopper, stopOtherPreviews } from '@/composables/usePreviewBus'
+import { MIN_REPAINT_SECONDS } from '@/api/generate'
+import { usePlayerStore } from '@/stores/player'
+
 const props = defineProps<{
   /** 素材音频流地址 */
   url: string
@@ -38,6 +42,8 @@ let regions: RegionsInstance | null = null
 let currentRegion: RegionInstance | null = null
 /** 程序化创建选区时别再回头触发一次 emit */
 let syncing = false
+const player = usePlayerStore()
+let unregisterStopper: (() => void) | null = null
 
 /** 从 CSS 变量取色：组件里不出现色值字面量 */
 function token(name: string): string {
@@ -59,7 +65,7 @@ const selectionText = computed(() => {
 
 const tooShort = computed(() => {
   if (localStart.value === null || localEnd.value === null) return false
-  return localEnd.value - localStart.value < 0.5
+  return localEnd.value - localStart.value < MIN_REPAINT_SECONDS
 })
 
 function applySelection(region: RegionInstance | null): void {
@@ -157,13 +163,30 @@ function build(url: string): void {
 
 function togglePlay(): void {
   if (!wavesurfer || !ready.value) return
+  if (playing.value) {
+    wavesurfer.pause()
+    return
+  }
+  // 三处发声源互斥：先停素材试听，再停底部播放器
+  stopOtherPreviews(stopWaveform)
+  player.pause()
   void wavesurfer.playPause()
 }
 
-onBeforeUnmount(destroy)
+/** 供试听总线调用：把波形自己的播放停掉 */
+function stopWaveform(): void {
+  wavesurfer?.pause()
+  playing.value = false
+}
+
+onBeforeUnmount(() => {
+  unregisterStopper?.()
+  destroy()
+})
 
 // 容器 ref 要等挂载后才存在，所以首帧不能放在 watch(immediate) 里建波形
 onMounted(() => {
+  unregisterStopper = registerPreviewStopper(stopWaveform)
   if (props.url) build(props.url)
 })
 
@@ -218,7 +241,7 @@ watch(
 
     <p class="waveform__hint">
       在波形上按住拖动即可选区；只重绘选中的这一段，选区外保留原曲。
-      <span v-if="tooShort" class="waveform__warn">区间太短，至少 0.5 秒。</span>
+      <span v-if="tooShort" class="waveform__warn">区间太短，至少 {{ MIN_REPAINT_SECONDS }} 秒。</span>
     </p>
   </div>
 </template>

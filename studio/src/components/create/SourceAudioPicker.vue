@@ -5,11 +5,15 @@
  * 素材走 `/api/assets`（不进作品库）：翻唱/重绘的源音频、以及可选的参考音频都用它。
  * 选中后通过 v-model 暴露 `AudioAsset | null`，父组件只需要拿 id 提交。
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { deleteAsset, uploadAsset } from '@/api/assets'
+import { MAX_UPLOAD_BYTES } from '@/api/audioFile'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import { registerPreviewStopper, stopOtherPreviews } from '@/composables/usePreviewBus'
+import { usePlayerStore } from '@/stores/player'
 import type { AudioAsset } from '@/types'
+import { formatDuration } from '@/utils/format'
 
 const props = defineProps<{
   modelValue: AudioAsset | null
@@ -24,16 +28,16 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 const playing = ref(false)
 const error = ref('')
+const player = usePlayerStore()
 let audio: HTMLAudioElement | null = null
+let unregisterStopper: (() => void) | null = null
 
 const label = computed(() => props.label ?? '源音频')
 const durationText = computed(() => {
   const seconds = props.modelValue?.duration
-  if (!seconds) return ''
-  const minutes = Math.floor(seconds / 60)
-  const rest = Math.round(seconds % 60)
-  return `${minutes}:${String(rest).padStart(2, '0')}`
+  return seconds ? formatDuration(seconds) : ''
 })
+const maxSizeText = computed(() => `${MAX_UPLOAD_BYTES / (1024 * 1024)}MB`)
 
 function stopPlayback(): void {
   audio?.pause()
@@ -55,12 +59,11 @@ async function onFileChange(event: Event): Promise<void> {
   stopPlayback()
   uploading.value = true
   error.value = ''
-  const previous = props.modelValue
   try {
     const asset = await uploadAsset(file)
     emit('update:modelValue', asset)
-    // 换了素材就把旧的删掉，避免 data/assets 越攒越多
-    if (previous) void deleteAsset(previous.id)
+    // 旧素材不在这里删：换素材的瞬间旧的可能仍被上一次提交/重试引用，
+    // 立即删除会变成「素材已失效」。交给桥接层 7 天过期清理，或用户点「删除」。
   } catch (err) {
     error.value = err instanceof Error ? err.message : '上传失败'
   } finally {
@@ -75,6 +78,9 @@ function togglePlay(): void {
     stopPlayback()
     return
   }
+  // 三处发声源互斥：先停波形试听，再停底部播放器
+  stopOtherPreviews(stopPlayback)
+  player.pause()
   audio = new Audio(asset.url)
   audio.onended = stopPlayback
   audio.onerror = () => {
@@ -97,7 +103,14 @@ function remove(): void {
   void deleteAsset(asset.id)
 }
 
-onBeforeUnmount(stopPlayback)
+onMounted(() => {
+  unregisterStopper = registerPreviewStopper(stopPlayback)
+})
+
+onBeforeUnmount(() => {
+  unregisterStopper?.()
+  stopPlayback()
+})
 </script>
 
 <template>
@@ -119,7 +132,7 @@ onBeforeUnmount(stopPlayback)
     >
       <AppIcon name="upload" :size="18" />
       <span>{{ uploading ? '上传中…' : `选择${label}` }}</span>
-      <small>mp3 / flac / wav / m4a / aac / ogg / opus，≤40MB</small>
+      <small>mp3 / flac / wav / m4a / aac / ogg / opus，≤{{ maxSizeText }}</small>
     </button>
 
     <div v-else class="picker__row" :data-asset="modelValue.id">

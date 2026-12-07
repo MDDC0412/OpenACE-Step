@@ -17,7 +17,7 @@ import { fetchHealth } from '@/api/library'
 import { isLlmUnavailable, polishInspiration } from '@/api/llm'
 import { useLibraryStore } from '@/stores/library'
 import { useUiStore } from '@/stores/ui'
-import type { CreateMode, GeneratePayload, ModelOption, PolishResult, Track } from '@/types'
+import { CREATE_MODES, type CreateMode, type GeneratePayload, type ModelOption, type PolishResult, type Track } from '@/types'
 
 export type FlowStage =
   | 'idle'
@@ -143,11 +143,15 @@ export function useCreateFlow() {
     result.value = null
     error.value = null
     elapsed.value = 0
+    // 上一次提交的参数必须一起清掉：否则切页签后「重试」会把另一个模式的任务重发一遍
+    lastPayload = null
   }
 
   function setMode(value: string): void {
-    const allowed: CreateMode[] = ['inspiration', 'custom', 'cover', 'repaint']
-    const next = allowed.includes(value as CreateMode) ? (value as CreateMode) : 'inspiration'
+    // 白名单与页签清单同源（types.CREATE_MODES），不在这里另抄一份
+    const next = (CREATE_MODES as readonly string[]).includes(value)
+      ? (value as CreateMode)
+      : 'inspiration'
     if (next === mode.value) return
     mode.value = next
     // 切页签不打断进行中的任务；空闲时清掉中间态（上一个页签的结果不属于新页签）
@@ -316,9 +320,16 @@ export function useCreateFlow() {
     await runPolish()
   }
 
-  /** 结果区「再来一次」：用当前草稿参数重新生成（换新随机种子） */
+  /**
+   * 结果区「再来一次」：用同一套参数重新生成（换新随机种子）。
+   * 翻唱/重绘没有「润色草稿」，直接重发上一次的 payload 才是对的行为。
+   */
   async function resubmit(): Promise<void> {
     if (busy.value) return
+    if (mode.value !== 'inspiration' && lastPayload) {
+      await submit(lastPayload)
+      return
+    }
     const payload = payloadFromDraft()
     if (!payload) {
       reset()

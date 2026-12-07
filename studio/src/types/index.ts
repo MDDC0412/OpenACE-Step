@@ -8,8 +8,14 @@
 /** 作品状态：与桥接层 store.STATUS_* 一致 */
 export type TrackStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 
+/**
+ * 创作模式的唯一清单：分段控件、状态机白名单、类型都从这里取，
+ * 避免加一个模式要改三处、漏改就静默降级。
+ */
+export const CREATE_MODES = ['inspiration', 'custom', 'cover', 'repaint'] as const
+
 /** 创作模式：灵感（LLM 扩写）/ 自定义（手填参数）/ 翻唱 / 局部重绘 */
-export type CreateMode = 'inspiration' | 'custom' | 'cover' | 'repaint'
+export type CreateMode = (typeof CREATE_MODES)[number]
 
 /** 生成任务类型：与桥接层 task_type 对齐（turbo 模型只支持前三种） */
 export type TaskType = 'text2music' | 'cover' | 'repaint'
