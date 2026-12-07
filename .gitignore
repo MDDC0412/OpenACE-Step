@@ -270,6 +270,8 @@ package-lock.json
 /studio/dist/
 /studio/node_modules/
 /studio/.vite/
+# 前端工程需要锁定依赖版本（上面的 package-lock.json 规则是为上游 Python 仓库设的）
+!/studio/package-lock.json
 # 本地配置（含 LLM Key）
 /.env
 # 代码审查留存

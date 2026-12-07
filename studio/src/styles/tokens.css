@@ -1,0 +1,138 @@
+/* ==========================================================================
+   tokens.css —— 全站唯一的设计来源（色值 / 圆角 / 间距 / 字号 / 尺寸 / 动效）
+   规范：组件内禁止出现十六进制色值，一律引用本文件变量。
+   色值与版式来自 docs/studio/reference/acemusic-create.png 的逐像素实测。
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------------- 色彩 ---------------- */
+  /* 底色与面板 */
+  --bg: #000000;
+  --surface: #101010;
+  --surface-2: #1d1d1d;
+  --surface-3: #2c2c2c;
+  --surface-4: #434343;
+  --surface-hover: #171717;
+  --surface-2-hover: #262626;
+
+  /* 描边与分隔 */
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.12);
+
+  /* 强调色 */
+  --accent: #2950ff;
+  --accent-hover: #3d5fff;
+  --accent-soft: rgba(41, 80, 255, 0.14);
+  --on-accent: #ffffff;
+
+  /* 文本 */
+  --text-1: #ffffff;
+  --text-2: #bababa;
+  --text-3: #8a8a8a;
+  --text-4: #6a6a6a;
+  --text-dim: #7d7d7d;
+
+  /* 语义色 */
+  --danger: #ff4d4f;
+  --success: #22c55e;
+  --badge-new: #88ff1f;
+  --badge-new-ink: #0a0a0a;
+
+  /* 用户胶囊 / 升级按钮 / 头像 */
+  --upgrade-bg: #3b4bd8;
+  --upgrade-hover: #4a5ae6;
+  --avatar-a: #c8ff4d;
+  --avatar-b: #0f6b5c;
+
+  /* 浮层阴影与遮罩 */
+  --shadow-pop: 0 12px 40px rgb(0 0 0 / 55%);
+  --scrim: rgb(0 0 0 / 45%);
+
+  /* 缩略图占位渐变（P3 换成真实封面 / 波形图） */
+  --cover-1-a: #6d8292;
+  --cover-1-b: #0b1116;
+  --cover-2-a: #2f6f7a;
+  --cover-2-b: #071013;
+  --cover-3-a: #6b4fa8;
+  --cover-3-b: #0d0916;
+  --cover-4-a: #b07a3f;
+  --cover-4-b: #130d06;
+  --cover-5-a: #3f8f6a;
+  --cover-5-b: #07120d;
+  --cover-6-a: #a8466b;
+  --cover-6-b: #150811;
+
+  /* ---------------- 圆角 ---------------- */
+  --radius-panel: 32px;
+  --radius-card: 24px;
+  --radius-nav-item: 18px;
+  --radius-tile: 16px;
+  --radius-thumb: 12px;
+  --radius-cover: 8px;
+  --radius-pill: 999px;
+
+  /* ---------------- 间距 ---------------- */
+  --pad-page: 12px;
+  --gap-page: 12px;
+  --gap-xs: 4px;
+  --gap-sm: 6px;
+  --gap-md: 8px;
+  --gap-lg: 12px;
+  --gap-xl: 14px;
+  --gap-2xl: 20px;
+  --gap-3xl: 26px;
+  --gap-4xl: 32px;
+  --pad-panel-nav: 12px;
+  --pad-panel-create: 25px;
+  --pad-panel-lib: 26px;
+
+  /* ---------------- 尺寸 ---------------- */
+  --w-sidebar: 300px;
+  --w-create: 550px;
+  --h-player: 113px;
+  --h-seg: 46px;
+  --h-cta: 75px;
+  --h-search: 43px;
+  --h-pill: 38px;
+  --h-nav-item: 55px;
+  --h-quick-card: 80px;
+  --h-track-row: 137px;
+  --h-input-card: 299px;
+  --size-thumb: 100px;
+  --size-cover: 75px;
+  --size-icon: 20px;
+  --size-icon-lg: 22px;
+  --size-avatar: 41px;
+
+  /* ---------------- 字体 ---------------- */
+  --font-sans: Inter, system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --fs-11: 11px;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-14: 14px;
+  --fs-15: 15px;
+  --fs-16: 16px;
+  --fs-17: 17px;
+  --fs-18: 18px;
+  --fs-20: 20px;
+  --fs-22: 22px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --lh-tight: 1.25;
+  --lh-normal: 1.5;
+
+  /* ---------------- 动效 ---------------- */
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-slow: 220ms;
+
+  /* ---------------- 层级 ---------------- */
+  --z-dropdown: 30;
+  --z-player: 20;
+  --z-toast: 40;
+}
