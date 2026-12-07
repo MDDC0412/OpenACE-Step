@@ -1,7 +1,8 @@
 # studio —— ACE Music 本地音乐创作台前端
 
-Vue 3 + Vite + TypeScript + Pinia + Vue Router 的深色三栏界面。
-**P3 起接真实桥接层**：真实作品库、真实音频播放、真实生成任务（SSE 进度）、外部 LLM 润色（未配置时自动降级）。
+Vue 3 + Vite + TypeScript + Pinia + Vue Router 的深色两栏界面。
+**P3 起接真实桥接层**：真实作品库、真实音频播放、真实生成任务（SSE 进度）、外部 LLM 润色（未配置时自动降级）；
+**P5-a 起支持翻唱 / 局部重绘 / 参考音频**（波形选区用 WaveSurfer.js）。
 
 ## 运行
 
@@ -57,8 +58,25 @@ npm run typecheck  :: vue-tsc --noEmit
 | 下载 | 直接下载音频（`/api/audio/{id}?download=1`） |
 | 删除 | 二次确认后删除作品（音频 + 封面 + 记录） |
 
-> 与官方菜单的差距见仓库文档 `docs/studio/HANDOFF-P3.md` §8：
-> 翻唱 / 重绘 / 提取分轨 / 作为参考 / 加层属于 P5（提取分轨和加层还需要另下 2B base 模型）；
+## 翻唱 / 重绘 / 参考音频（P5-a）
+
+创作区顶部四段：**灵感 / 自定义 / 翻唱 / 重绘**。后两个用的是本机已有的 turbo 模型，**不需要额外下载**。
+
+| 页签 | 怎么用 | 上游字段 |
+|---|---|---|
+| 翻唱 | 上传源音频 → 写目标风格/歌词 → 拖「还原强度」→ 开始翻唱 | `task_type=cover`、`src_audio_path`、`audio_cover_strength` |
+| 重绘 | 上传音频 → **在波形上拖选一段** → 写目标描述 → 拖「重绘强度」→ 开始重绘 | `task_type=repaint`、`repainting_start/end`、`chunk_mask_mode=explicit` |
+| 参考音频 | 自定义页里的可选卡片：给模型一个风格参考，只学气质不复制旋律 | `reference_audio_path` |
+
+- 素材走 `/api/assets`，**不进作品库**（存在 `data/assets/`，7 天过期清理；换素材不自动删旧的，避免误删仍在用的）
+- 输出时长自动跟随源音频（上游锁定），结果卡照常播放/下载/封面/再来一次
+- 「还原强度」越高越接近原曲；「重绘强度」越高改动越大（0 = 尽量保留原曲）
+- 选不到 0.5 秒就地提示；重绘只改选区这一段，选区外保留原曲（实测选区外逐秒相关 0.987）
+- 波形试听 / 素材试听 / 底部播放器三处会互相停掉，不会叠着响
+- 分轨 / 加层 / 续写需要另下 2B base 模型（P5-b），本版本不提供入口
+
+> 与官方菜单的差距见仓库文档 `docs/studio/HANDOFF-P5.md` §10：
+> 官方「混搭（Mashup）」在 ACE-Step 1.5 里没有对应 task_type，将来只做 lego 并如实叫「加层」；
 > 发布、查看乐谱是云端能力，本机不做。
 
 ## 目录
@@ -69,21 +87,25 @@ src/
 ├── App.vue                 # 两栏外壳（创作 550 + 作品库自适应 + 底部播放条 113）
 ├── router/index.ts         # / → /create
 ├── views/
-│   ├── CreateView.vue      # 左侧创作区（风格/歌词/高级设置、灵感和自定义）
+│   ├── CreateView.vue      # 左侧创作区（灵感 / 自定义 / 翻唱 / 重绘 四页签）
 │   └── LibraryView.vue     # 右侧作品库（加载/错误/空状态）
 ├── composables/
-│   └── useCreateFlow.ts    # 创作状态机：润色 → 提交 → SSE 进度 → 结果
+│   ├── useCreateFlow.ts    # 创作状态机：润色 → 提交 → SSE 进度 → 结果
+│   └── usePreviewBus.ts    # 三处发声源互斥（播放器 / 素材试听 / 波形试听）
 ├── components/
 │   ├── layout/             # PlayerBar（真实 HTMLAudioElement）
 │   ├── create/             # SegmentedTabs / ModelSelect / PromptBox / GenerateButton
 │   │                       # PolishPanel（润色预览可编辑）/ ProgressPanel / ResultPanel
 │   │                       # CustomForm + StyleTagPicker（对齐官方 Custom 结构）
-│   ├── library/            # SearchBar / TrackRow / CoverMenu（封面生成·上传）/ EmptyState
+│   │                       # SourceAudioPicker（素材上传+试听）/ WaveformSelect（波形选区）
+│   │                       # EditForm（翻唱/重绘共用表单）
+│   ├── library/            # SearchBar / TrackRow / TrackMenu（更多菜单）/ TrackInfoDialog / EmptyState
 │   ├── settings/           # SettingsDialog（LLM / 图片模型，保存即生效）
-│   └── ui/                 # AppIcon（统一图标）、AppToast（轻提示）
-├── api/                    # 桥接层接口封装（client / library / generate / events / llm / settings / cover）
+│   └── ui/                 # AppIcon（统一图标）、AppToast（轻提示）、ConfirmDialog
+├── api/                    # client / library / generate / events / llm / settings / cover / upload
+│                           # audioFile（上传共用校验）/ assets（素材）
 ├── stores/                 # player（真实音频）/ library（真实作品库）/ settings / ui
-├── types/index.ts          # Track / PolishResult / GeneratePayload / HealthInfo …
+├── types/index.ts          # Track / CreateMode / AudioAsset / GeneratePayload / HealthInfo …
 ├── utils/format.ts         # 时长格式化
 └── styles/                 # tokens.css（唯一色源）/ base.css / cover.css
 ```
@@ -104,7 +126,9 @@ src/
 | 左侧导航栏（创作/探索切换） | **整栏移除**：本机只有「创作」一个入口，作品库同屏可见，导航没有内容可放 |
 | MCP / 开发者中心 / ACE Studio / 探索 / 社交 | 已移除，不做占位入口 |
 | 账号体系 / 升级 | 已移除（单用户本机工具，没有账号） |
-| 上传音频（P4）、录音、快捷卡（翻唱/混搭/配歌，P5） | 未实现前不放入口；P4/P5 落地时再加回 |
+| 上传音频（P4）、翻唱 / 重绘 / 参考音频（P5-a） | ✅ 已实现 |
+| 录音、分轨提取、加层、续写 | 未实现前不放入口（分轨/加层/续写要 2B base 模型，P5-b） |
+| 混搭（Mashup） | 不做：ACE-Step 1.5 没有对应 task_type；将来做 lego 会如实叫「加层」 |
 | 模型下拉（官方 XL / ACE Music v1 / v1.1） | 本机 6GB 只能跑 2B turbo：连 XL 的 9GB 权重都放不下，所以**不提供 XL 选项**（不留占位） |
 | 作品缩略图（官方是封面图） | 支持上传 / 用图片模型生成；没有封面时用 token 渐变占位 |
 
@@ -120,7 +144,7 @@ src/
 | 歌词语言 | ✅「高级设置 → 歌词语言」 | 通过上游 `vocal_language` 传给后端（zh/en/ja/ko/es） |
 | Negative styles | ❌ 不提供 | 依赖内置 5Hz LM 的 CFG 路径，本机 6GB 关闭 LM，传了也无效 |
 | Thinking | ❌ 不提供 | 同上，`thinking=true` 会直接报错 |
-| Style / Audio influence | ❌ 不提供 | 属于 CFG/参考音频工作流；turbo 是蒸馏无 CFG 模型，cover 属 P5 |
+| Style / Audio influence | 🟡 部分提供 | 风格走 caption（英文描述更稳）；音频影响走 P5-a 的「参考音频」与「翻唱还原强度」 |
 
 ## P3 已知限制
 
