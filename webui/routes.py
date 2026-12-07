@@ -87,7 +87,7 @@ async def generate(request: Request, body: GenerateRequest) -> dict:
             "key_scale": payload.get("key_scale", ""),
             "time_signature": payload.get("time_signature", ""),
             "duration": payload["audio_duration"],
-            "model": body.model,
+            "model": payload.get("model") or body.model,
             "seed": str(body.seed) if body.seed is not None else None,
             "params_json": payload,
         },

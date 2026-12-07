@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from webui import assets, tasks
+from webui import assets, models, stems, tasks
 from webui.schemas import GenerateRequest
 
 
@@ -58,13 +58,13 @@ class TestCapability(_Base):
         self.assertEqual(payload["task_type"], "text2music")
         self.assertNotIn("src_audio_path", payload)
 
-    def test_base_only_tasks_rejected_with_reason(self) -> None:
-        """加层/分轨/续写要 base 模型，必须明确拒绝而不是静默降级。"""
-        for task_type, label in (("lego", "加层"), ("extract", "提取分轨"), ("complete", "续写")):
+    def test_base_only_tasks_default_to_base(self) -> None:
+        """P5-b 起：分轨/加层/续写默认自动选 base，不再一律拒绝。"""
+        for task_type in ("lego", "extract", "complete"):
             with self.assertRaises(tasks.TaskError) as ctx:
                 tasks.build_payload(self.make_request(task_type=task_type), self.settings)
-            self.assertIn(label, str(ctx.exception))
-            self.assertIn("base", str(ctx.exception))
+            # 没传源音频，报的是素材缺失；模型选择本身已经通过能力校验
+            self.assertIn("源音频", str(ctx.exception))
 
     def test_unknown_task_type_rejected(self) -> None:
         """未知类型给出中文提示，不落成上游错误。"""
@@ -196,6 +196,90 @@ class TestReference(_Base):
             tasks.build_payload(
                 self.make_request(reference_asset_id="../../etc/passwd"), self.settings
             )
+
+
+class TestBaseTasks(_Base):
+    """分轨 / 加层 / 续写：需要 base 模型，payload 要带音轨名与模型名。"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.asset_id = self.make_asset(duration=10.0)
+
+    def build(self, **kwargs) -> dict:
+        """用固定源音频组装一次 base 任务 payload。"""
+        base = {"src_asset_id": self.asset_id}
+        base.update(kwargs)
+        return tasks.build_payload(self.make_request(**base), self.settings)
+
+    def test_lego_defaults_to_base_with_track_name(self) -> None:
+        """加层默认走 base，并把音轨名带给上游。"""
+        payload = self.build(task_type="lego", mode="lego", track_name="bass")
+        self.assertEqual(payload["model"], models.BASE_MODEL)
+        self.assertEqual(payload["track_name"], "bass")
+        self.assertEqual(payload["batch_size"], 1)
+
+    def test_lego_requires_track_name(self) -> None:
+        """没选音轨时明确提示，而不是让上游瞎猜。"""
+        with self.assertRaises(tasks.TaskError) as ctx:
+            self.build(task_type="lego", mode="lego")
+        self.assertIn("音轨", str(ctx.exception))
+
+    def test_complete_without_classes(self) -> None:
+        """续写不指定音轨类别也能提交。"""
+        payload = self.build(task_type="complete", mode="complete")
+        self.assertEqual(payload["model"], models.BASE_MODEL)
+        self.assertNotIn("track_classes", payload)
+
+    def test_complete_passes_track_classes(self) -> None:
+        """指定类别时只保留合法音轨名。"""
+        payload = self.build(
+            task_type="complete", mode="complete", track_classes=["vocals", "nope"]
+        )
+        self.assertEqual(payload["track_classes"], ["vocals"])
+
+    def test_explicit_turbo_rejects_base_task(self) -> None:
+        """用户硬选 turbo 做分轨时要说明原因，而不是静默换成 base。"""
+        with self.assertRaises(tasks.TaskError) as ctx:
+            self.build(task_type="extract", mode="extract", track_name="drums",
+                       model=models.TURBO_MODEL)
+        self.assertIn("base", str(ctx.exception))
+
+    def test_unknown_model_rejected(self) -> None:
+        """未知模型名直接拒绝。"""
+        with self.assertRaises(tasks.TaskError):
+            self.build(task_type="text2music", model="acestep-v15-xl")
+
+    def test_stem_payloads_share_source_mirror(self) -> None:
+        """一次提多条：每条一个 payload，但源音频只镜像一份。"""
+        body = self.make_request(task_type="extract", mode="extract", src_asset_id=self.asset_id)
+        payloads = tasks.build_stem_payloads(body, self.settings, ["drums", "bass"])
+        self.assertEqual([name for name, _ in payloads], ["drums", "bass"])
+        self.assertEqual({item["model"] for _, item in payloads}, {models.BASE_MODEL})
+        self.assertEqual(
+            len({item["src_audio_path"] for _, item in payloads}), 1, "源音频应只镜像一次"
+        )
+        self.assertEqual(
+            [item["track_name"] for _, item in payloads], ["drums", "bass"]
+        )
+        self.assertEqual({item["audio_duration"] for _, item in payloads}, {10.0})
+
+    def test_stem_payloads_validate_names_and_count(self) -> None:
+        """音轨名非法 / 一个没选 / 超过上限都要拒绝。"""
+        body = self.make_request(task_type="extract", mode="extract", src_asset_id=self.asset_id)
+        with self.assertRaises(tasks.TaskError):
+            tasks.build_stem_payloads(body, self.settings, [])
+        with self.assertRaises(tasks.TaskError):
+            tasks.build_stem_payloads(body, self.settings, ["drums", "kazoo"])
+        too_many = ["drums"] * (stems.MAX_STEMS_PER_REQUEST + 1)
+        with self.assertRaises(tasks.TaskError):
+            tasks.build_stem_payloads(body, self.settings, too_many)
+
+    def test_stem_payloads_require_source(self) -> None:
+        """没上传源音频时提示清楚。"""
+        body = self.make_request(task_type="extract", mode="extract")
+        with self.assertRaises(tasks.TaskError) as ctx:
+            tasks.build_stem_payloads(body, self.settings, ["drums"])
+        self.assertIn("源音频", str(ctx.exception))
 
 
 if __name__ == "__main__":

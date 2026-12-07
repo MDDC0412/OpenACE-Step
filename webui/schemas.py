@@ -15,7 +15,9 @@ class GenerateRequest(BaseModel):
 
     caption: str = Field(default="", description="音乐描述")
     lyrics: str = Field(default="", description="歌词，空表示纯音乐")
-    mode: Literal["inspiration", "custom", "cover", "repaint"] = "custom"
+    mode: Literal[
+        "inspiration", "custom", "cover", "repaint", "extract", "lego", "complete"
+    ] = "custom"
     task_type: Literal["text2music", "cover", "repaint", "lego", "complete", "extract"] = "text2music"
     bpm: int | None = Field(default=None, ge=30, le=300)
     key_scale: str = ""
@@ -44,6 +46,13 @@ class GenerateRequest(BaseModel):
     repainting_end: float | None = Field(default=None, ge=0.0, description="重绘终点（秒）")
     repaint_strength: float = Field(
         default=0.5, ge=0.0, le=1.0, description="重绘强度：越高改动越大（0=尽量保留原曲）"
+    )
+    # 分轨 / 加层 / 续写
+    track_name: str | None = Field(
+        default=None, max_length=32, description="音轨名（drums / bass / vocals …，见 webui/stems.py）"
+    )
+    track_classes: list[str] | None = Field(
+        default=None, max_length=12, description="续写时可选的音轨类别列表"
     )
 
     def to_backend_payload(self, settings: Settings) -> dict[str, Any]:
@@ -140,6 +149,9 @@ def serialize_track(track: dict[str, Any]) -> dict[str, Any]:
         "error": track.get("error"),
         "favorite": bool(track.get("favorite")),
         "created_at": track.get("created_at"),
+        # 分轨结果：同一次提取的多条音轨共享 group_id，stem_name 是这条轨道的音轨名
+        "group_id": track.get("group_id") or None,
+        "stem_name": track.get("stem_name") or None,
         "audio_url": f"/api/audio/{track['id']}" if succeeded else None,
         "download_url": f"/api/audio/{track['id']}?download=1" if succeeded else None,
         # 版本号让前端在换封面后自动失效缓存：优先 updated_at，老数据退回 created_at

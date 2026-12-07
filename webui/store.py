@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS tracks (
     cover_path    TEXT,
     error         TEXT,
     favorite      INTEGER NOT NULL DEFAULT 0,
+    group_id      TEXT,
+    stem_name     TEXT,
     created_at    INTEGER NOT NULL,
     updated_at    INTEGER NOT NULL
 );
@@ -49,6 +51,7 @@ FIELDS = (
     "task_id", "status", "source", "task_type", "mode", "title", "caption", "lyrics",
     "bpm", "key_scale", "time_signature", "duration", "model", "seed",
     "params_json", "audio_path", "audio_format", "cover_path", "error", "favorite",
+    "group_id", "stem_name",
 )
 
 STATUS_QUEUED = "queued"
@@ -71,14 +74,13 @@ def _connect(db_path: Path) -> Iterator[sqlite3.Connection]:
 
 
 def init_db(db_path: Path) -> None:
-    """建表并做幂等迁移（老库缺 cover_path / title 列时补上），可重复执行。"""
+    """建表并做幂等迁移（老库缺列时补上），可重复执行。"""
     with _connect(db_path) as conn:
         conn.executescript(SCHEMA)
         columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
-        if "cover_path" not in columns:
-            conn.execute("ALTER TABLE tracks ADD COLUMN cover_path TEXT")
-        if "title" not in columns:
-            conn.execute("ALTER TABLE tracks ADD COLUMN title TEXT")
+        for name in ("cover_path", "title", "group_id", "stem_name"):
+            if name not in columns:
+                conn.execute(f"ALTER TABLE tracks ADD COLUMN {name} TEXT")
 
 
 def new_track_id() -> str:

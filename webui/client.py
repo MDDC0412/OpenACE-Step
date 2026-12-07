@@ -65,6 +65,36 @@ class AceStepClient:
             return list(data.get("models") or [])
         return list(data or [])
 
+    async def model_inventory(self) -> dict:
+        """Return the backend model inventory (loaded flags + supported task types)."""
+        data = await self._request("GET", "/v1/model_inventory")
+        return data if isinstance(data, dict) else {"models": []}
+
+    async def init_model(self, model: str) -> dict:
+        """Switch the resident DiT model (upstream ``/v1/init``), blocking until loaded.
+
+        Loading takes ~10s on this machine; the client timeout is raised for exactly
+        this call so a cold switch is not reported as "backend unreachable".
+        """
+        try:
+            response = await self._client.post(
+                "/v1/init",
+                json={"model": model, "init_llm": False},
+                timeout=httpx.Timeout(300.0, connect=10.0),
+            )
+        except httpx.HTTPError as exc:
+            raise BackendError(f"切换模型失败（{model}）：{exc}") from exc
+        if response.status_code >= 400:
+            raise BackendError(f"切换模型返回 {response.status_code}：{response.text[:300]}")
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise BackendError(f"切换模型返回了非 JSON 内容：{response.text[:200]}") from exc
+        if isinstance(body, dict) and body.get("code") not in (None, 200):
+            raise BackendError(f"切换模型失败：{body.get('error') or body}")
+        data = body.get("data") if isinstance(body, dict) else None
+        return data if isinstance(data, dict) else {}
+
     async def release_task(self, payload: dict) -> str:
         """Submit a generation task and return its task id."""
         data = await self._request("POST", "/release_task", payload)
