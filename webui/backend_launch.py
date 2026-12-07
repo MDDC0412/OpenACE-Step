@@ -51,8 +51,29 @@ def _load_project_env() -> None:
         load_dotenv(env_path, override=False)
 
 
+def _tier_wants_quantization() -> bool:
+    """按本机显存档位判断上游是否默认需要量化。
+
+    上游的 ``gpu_config`` 会用 ``torch.cuda.get_device_properties`` 读真实显存并给出档位，
+    低显存档位 ``quantization_default=True``（不量化放不下），大显存档位为 ``False``。
+    探测失败时保守返回 True（宁可按低显存处理，也不要 OOM）。
+
+    Returns:
+        True 表示应注入 INT8 作为默认量化方式。
+    """
+    try:
+        from acestep.gpu_config import get_gpu_config
+
+        return bool(getattr(get_gpu_config(), "quantization_default", True))
+    except Exception:  # noqa: BLE001 - 探测链路上的任何异常都不该阻止后端启动
+        return True
+
+
 def _read_quantization_default() -> str | None:
     """Validate ``ACESTEP_QUANTIZATION`` once, at startup.
+
+    未显式设置（或留空）时跟随本机显存档位自动决定：低显存 → INT8，
+    大显存 → 不量化。显式写值仍然优先，方便手动覆盖。
 
     Returns:
         Canonical quantization mode, or ``None`` when disabled.
@@ -62,7 +83,11 @@ def _read_quantization_default() -> str | None:
     """
     from acestep.cli_args import parse_quantization_arg
 
-    raw = os.getenv("ACESTEP_QUANTIZATION", "int8_weight_only")
+    raw = os.getenv("ACESTEP_QUANTIZATION")
+    if raw is None or raw.strip() == "":
+        mode = "int8_weight_only" if _tier_wants_quantization() else None
+        print(f"[launcher] ACESTEP_QUANTIZATION 未设置，按本机显存档位自动选择：{mode or '不量化'}")
+        return mode
     try:
         return parse_quantization_arg(raw)
     except argparse.ArgumentTypeError as exc:

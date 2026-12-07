@@ -11,6 +11,7 @@ from webui.audio import resolve_audio_path
 from webui.client import BackendError
 from webui.config import Settings, get_settings
 from webui.cover import remove_cover
+from webui.hardware import read_gpu
 from webui.schemas import GenerateRequest, TrackPatchRequest, serialize_track
 
 router = APIRouter(prefix="/api")
@@ -34,6 +35,8 @@ async def health(request: Request) -> dict:
         "backend_base": settings.backend_base,
         "max_duration": settings.max_duration,
         "max_batch": settings.max_batch,
+        # 真实读取本机显卡（nvidia-smi，不初始化 CUDA）；取不到时 available=false
+        "gpu": read_gpu().as_dict(),
         "llm": {
             "configured": llm_ready,
             "model": settings.llm_model if llm_ready else None,

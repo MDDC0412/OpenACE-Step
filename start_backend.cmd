@@ -3,9 +3,10 @@ rem ============================================================
 rem  ACE-Step Studio - start headless inference backend (:8001)
 rem  Gradio UI is NOT used. API only.
 rem
-rem  Uses webui\backend_launch.py, which injects INT8 quantization
-rem  (required on <=8GB GPUs; without it DiT offload crashes in
-rem  c10.dll and VAE decode falls back to CPU).
+rem  Uses webui\backend_launch.py, which supplies a default quantization
+rem  mode when the caller does not specify one. When ACESTEP_QUANTIZATION
+rem  is unset, the default follows this machine's detected VRAM tier
+rem  (INT8 on low-VRAM cards, disabled on large ones).
 rem ============================================================
 setlocal
 cd /d "%~dp0"

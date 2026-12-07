@@ -2,7 +2,7 @@
 
 把「这次请求到底能不能在本机跑、要用哪个模型」的判断集中在这里，路由层只负责 HTTP 语义。
 
-本机 6GB 显存只能常驻一个 DiT：
+小显存机型只能常驻一个 DiT：
 - turbo：``text2music / cover / repaint``
 - base：上面三种 + ``extract / lego / complete``
 
