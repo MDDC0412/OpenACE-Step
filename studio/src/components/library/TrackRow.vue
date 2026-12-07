@@ -1,0 +1,203 @@
+<script setup lang="ts">
+/**
+ * 作品行：100×100 缩略图 + 标题/模型标签 + 描述 + 操作图标 + 右侧下载/更多。
+ *
+ * 整行点击 → 以作品库可见列表为队列播放；行内按钮一律 @click.stop。
+ */
+
+import AppIcon from '@/components/ui/AppIcon.vue'
+import { useLibraryStore } from '@/stores/library'
+import { usePlayerStore } from '@/stores/player'
+import { useUiStore } from '@/stores/ui'
+import { formatDuration } from '@/utils/format'
+import type { Track } from '@/types'
+
+defineProps<{ track: Track }>()
+
+const library = useLibraryStore()
+const player = usePlayerStore()
+const ui = useUiStore()
+</script>
+
+<template>
+  <article
+    class="track"
+    :class="{ 'is-current': player.isCurrent(track.id) }"
+    @click="player.playTrack(track, library.visibleTracks)"
+  >
+    <div class="track__thumb" :class="['cover', 'cover--' + track.cover]">
+      <span class="track__duration">{{ formatDuration(track.duration) }}</span>
+      <span v-if="player.isCurrent(track.id)" class="track__overlay">
+        <AppIcon name="play" :size="26" />
+      </span>
+    </div>
+
+    <div class="track__info">
+      <div class="track__title-row">
+        <h2 class="track__title">{{ track.title }}</h2>
+        <span v-if="track.source === 'uploaded'" class="track__tag">
+          <AppIcon name="upload" :size="11" />
+          <span>上传</span>
+        </span>
+        <span v-else-if="track.model" class="track__model">{{ track.model }}</span>
+      </div>
+
+      <p class="track__caption">{{ track.caption }}</p>
+
+      <div v-if="track.source !== 'uploaded'" class="track__actions">
+        <button class="track__action" :class="{ 'is-liked': track.favorite }" type="button" aria-label="喜欢" @click.stop="library.toggleFavorite(track.id)">
+          <AppIcon name="thumbs-up" :size="20" />
+        </button>
+        <button class="track__action" type="button" aria-label="不喜欢" @click.stop="ui.notify('反馈已记录（mock）')">
+          <AppIcon name="thumbs-down" :size="20" />
+        </button>
+        <button class="track__action" type="button" aria-label="分享" @click.stop="ui.notify('分享暂未开放')">
+          <AppIcon name="share" :size="20" />
+        </button>
+      </div>
+    </div>
+
+    <div class="track__side">
+      <button class="track__side-btn" type="button" aria-label="下载" @click.stop="ui.notify('下载暂未开放')">
+        <AppIcon name="download" :size="20" />
+      </button>
+      <button class="track__side-btn" type="button" aria-label="更多操作" @click.stop="ui.notify('更多操作暂未开放')">
+        <AppIcon name="more" :size="20" />
+      </button>
+    </div>
+  </article>
+</template>
+
+<style scoped>
+.track {
+  height: var(--h-track-row);
+  display: grid;
+  grid-template-columns: var(--size-thumb) minmax(0, 1fr) auto;
+  gap: 15px;
+  align-items: start;
+  padding: 18px 0 18px 11px;
+  border-radius: var(--radius-tile);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease-out);
+}
+
+.track:hover,
+.track.is-current {
+  background: var(--surface-hover);
+}
+
+.track__thumb {
+  position: relative;
+  width: var(--size-thumb);
+  height: var(--size-thumb);
+  border-radius: var(--radius-thumb);
+  overflow: hidden;
+}
+
+.track__duration {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--scrim);
+  color: var(--text-1);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+
+.track__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+  color: var(--text-1);
+}
+
+.track__info {
+  min-width: 0;
+}
+
+.track__title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.track__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--fs-15);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.track__model,
+.track__tag {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-12);
+}
+
+.track__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.track__caption {
+  margin-top: 12px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-15);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.track__actions {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.track__action,
+.track__side-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  transition: color var(--dur) var(--ease-out);
+}
+
+.track__action:hover,
+.track__side-btn:hover {
+  color: var(--text-1);
+}
+
+.track__action.is-liked {
+  color: var(--accent);
+}
+
+.track__side {
+  align-self: end;
+  display: flex;
+  gap: 22px;
+  padding-bottom: 14px;
+}
+
+/* 窄视口（1280 档）右栏只有 ~380px：先放弃模型标签，保住标题可读性 */
+@media (max-width: 1360px) {
+  .track__model {
+    display: none;
+  }
+}
+</style>
