@@ -1,60 +1,83 @@
 <script setup lang="ts">
 /**
  * CustomForm —— 「自定义」创作模式的参数表单。
- *
- * 表单状态留在组件内部（切换页签不丢），父级通过 `formRef.payload` 取提交参数。
- * 底部「生成」按钮由 CreateView 渲染，本组件不校验、不发请求。
+ * 结构对齐官方 ACE Music 的 Custom：风格 / 歌词 / 高级设置。
+ * 只保留本机 ACE-Step 1.5（turbo 2B、6GB 显存）真正生效的字段：负向风格与 Thinking 依赖内置
+ * 5Hz LM，shift 只对 base 模型生效，都不放控件。状态留在组件内部（父级 v-show 切页签不丢），
+ * 提交参数经 `defineExpose({ payload })` 暴露给 CreateView。
  */
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
+import StyleTagPicker from '@/components/create/StyleTagPicker.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import type { GeneratePayload } from '@/types'
 
-/** 调性：首项「自动」用空字符串作为值（桥接层把空串当未指定，不能把「自动」原样提交） */
-const KEY_SCALES = [
-  { value: '', label: '自动' },
-  { value: 'C major', label: 'C major' },
-  { value: 'G major', label: 'G major' },
-  { value: 'D major', label: 'D major' },
-  { value: 'A major', label: 'A major' },
-  { value: 'F major', label: 'F major' },
-  { value: 'A minor', label: 'A minor' },
-  { value: 'E minor', label: 'E minor' },
-  { value: 'D minor', label: 'D minor' },
-  { value: 'C minor', label: 'C minor' },
-]
-const TIME_SIGNATURES = ['4/4', '3/4', '6/8', '2/4']
-const BATCH_SIZES = ['1', '2']
+/** 首项空字符串 = 自动（桥接层把空串当「未指定」，不能把「自动」原样提交） */
+const KEY_SCALES = ['', 'C major', 'G major', 'D major', 'A major', 'F major', 'A minor', 'E minor', 'D minor', 'C minor']
+const TIME_SIGNATURES = ['', '4/4', '3/4', '6/8', '2/4']
+const LYRIC_TAGS = ['[Verse]', '[Chorus]', '[Bridge]', '[instrumental]']
+/** 歌词语言（上游 vocal_language），空字符串 = 自动 */
+const VOCAL_LANGUAGES: [string, string][] = [['', '自动'], ['zh', '中文'], ['en', '英文'], ['ja', '日文'], ['ko', '韩文'], ['es', '西班牙语']]
 
 const caption = ref('')
 const lyrics = ref('[instrumental]')
-
+const lyricsEl = ref<HTMLTextAreaElement | null>(null)
+const advancedOpen = ref(false)
+const vocalLanguage = ref('')
 const duration = ref('30')
 const bpm = ref('')
 const keyScale = ref('')
-const timeSignature = ref('4/4')
+const timeSignature = ref('')
 const steps = ref('8')
-const shift = ref('3.0')
 const seed = ref('')
 const batch = ref('1')
 
-function randomizeSeed() {
+function randomizeSeed(): void {
   seed.value = String(Math.floor(Math.random() * 1e9))
 }
 
-/** 提交参数（CreateView 通过 ref 取用） */
+/** 数字输入允许暂时为空：空/非法 → null；有 min/max 时顺带夹到后端 schema 允许的区间 */
+function parseNumber(raw: string, min?: number, max?: number): number | null {
+  if (raw.trim() === '') return null
+  const value = Number(raw)
+  if (!Number.isFinite(value)) return null
+  const rounded = Math.round(value)
+  return Math.min(max ?? Infinity, Math.max(min ?? -Infinity, rounded))
+}
+
+/** 在光标处分行插入段落标签；还没定位过光标（0/0）时追加到末尾 */
+function insertLyricTag(tag: string): void {
+  const el = lyricsEl.value
+  const text = lyrics.value
+  const atStart = el?.selectionStart === 0 && el.selectionEnd === 0 && text !== ''
+  const start = el && !atStart ? (el.selectionStart ?? text.length) : text.length
+  const end = el && !atStart ? (el.selectionEnd ?? start) : text.length
+  const before = text.slice(0, start)
+  const after = text.slice(end)
+  const lead = before && !before.endsWith('\n') ? '\n' : ''
+  const trail = after && !after.startsWith('\n') ? '\n' : ''
+  const next = `${before}${lead}${tag}${trail}${after}`.slice(0, 2000)
+  lyrics.value = next
+  const caret = Math.min(before.length + lead.length + tag.length, next.length)
+  void nextTick(() => {
+    el?.focus()
+    el?.setSelectionRange(caret, caret)
+  })
+}
+
+/** 提交参数（CreateView 通过 ref 取用）；不输出 shift：只对 base 模型生效，本机是 turbo */
 const payload = computed<GeneratePayload>(() => ({
   caption: caption.value.trim(),
   lyrics: lyrics.value,
   mode: 'custom',
-  bpm: bpm.value ? Number(bpm.value) : null,
+  vocal_language: vocalLanguage.value,
+  duration: parseNumber(duration.value, 10, 480) ?? 30,
+  bpm: parseNumber(bpm.value, 30, 300),
   key_scale: keyScale.value,
   time_signature: timeSignature.value,
-  duration: Number(duration.value) > 0 ? Number(duration.value) : 30,
-  inference_steps: Number(steps.value) > 0 ? Number(steps.value) : 8,
-  shift: Number(shift.value) > 0 ? Number(shift.value) : 3.0,
-  seed: seed.value ? Number(seed.value) : null,
-  batch_size: Number(batch.value) > 0 ? Number(batch.value) : 1,
+  inference_steps: parseNumber(steps.value, 1, 100) ?? 8,
+  seed: parseNumber(seed.value),
+  batch_size: parseNumber(batch.value, 1, 2) ?? 1,
 }))
 
 defineExpose({ payload })
@@ -63,168 +86,113 @@ defineExpose({ payload })
 <template>
   <div class="custom-form">
     <section class="card">
-      <div class="section-label">歌曲描述</div>
-      <textarea
-        v-model="caption"
-        class="textarea caption"
-        maxlength="500"
-        placeholder="描述你想要的音乐：风格、乐器、情绪、场景…"
-      />
-      <div class="count">{{ caption.length }}/500</div>
+      <div class="card-head">
+        <span class="card-title">风格</span>
+        <span class="card-meta"><span class="card-hint">英文描述效果更稳</span><span class="count">{{ caption.length }}/600</span></span>
+      </div>
+      <textarea v-model="caption" class="textarea style" maxlength="600" placeholder="例如：warm lo-fi piano, soft vinyl crackle, rainy night, intimate" />
+      <StyleTagPicker v-model="caption" />
     </section>
 
     <section class="card">
-      <div class="section-label">歌词</div>
-      <textarea
-        v-model="lyrics"
-        class="textarea lyrics"
-        maxlength="2000"
-        placeholder="[instrumental] 表示纯音乐；也可以直接粘贴歌词，用 [verse] / [chorus] 分段"
-      />
-      <div class="count">{{ lyrics.length }}/2000</div>
+      <div class="card-head"><span class="card-title">歌词</span><span class="count">{{ lyrics.length }}/2000</span></div>
+      <textarea ref="lyricsEl" v-model="lyrics" class="textarea lyrics" maxlength="2000" placeholder="[instrumental]" />
+      <div class="tag-row">
+        <button v-for="tag in LYRIC_TAGS" :key="tag" class="quick" type="button" @click="insertLyricTag(tag)">{{ tag }}</button>
+      </div>
+      <p class="hint">纯器乐写 <code>[instrumental]</code>；可以在标签里写表演提示，例如 <code>[Chorus - 嘶哑嗓音，吉他进入]</code></p>
     </section>
 
     <section class="card">
-      <div class="section-label">音乐参数</div>
-      <div class="grid">
+      <button class="card-head is-toggle" type="button" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">
+        <span class="card-title">高级设置</span>
+        <AppIcon class="fold" :class="{ 'is-open': advancedOpen }" name="chevron-down" :size="16" />
+      </button>
+
+      <div v-show="advancedOpen" class="grid">
+        <div class="field">
+          <span class="field-label">歌词语言</span>
+          <div class="control select"><select v-model="vocalLanguage"><option v-for="lang in VOCAL_LANGUAGES" :key="lang[0]" :value="lang[0]">{{ lang[1] }}</option></select>
+            <AppIcon class="chevron" name="chevron-down" :size="14" />
+          </div>
+          <p class="hint">中文歌词建议选中文</p>
+        </div>
         <div class="field">
           <span class="field-label">时长（秒）</span>
-          <div class="control">
-            <input v-model="duration" type="number" min="10" max="480" step="1" />
-            <span class="suffix">10–480</span>
-          </div>
+          <div class="control"><input v-model="duration" type="number" min="10" max="480" step="1" /><span class="suffix">10–480</span></div>
         </div>
         <div class="field">
           <span class="field-label">BPM</span>
-          <div class="control">
-            <input v-model="bpm" type="number" min="30" max="300" placeholder="自动" />
-          </div>
+          <div class="control"><input v-model="bpm" type="number" min="30" max="300" placeholder="自动" /></div>
         </div>
         <div class="field">
           <span class="field-label">调性</span>
-          <div class="control select">
-            <select v-model="keyScale">
-              <option v-for="k in KEY_SCALES" :key="k.value" :value="k.value">{{ k.label }}</option>
-            </select>
+          <div class="control select"><select v-model="keyScale"><option v-for="key in KEY_SCALES" :key="key" :value="key">{{ key || '自动' }}</option></select>
             <AppIcon class="chevron" name="chevron-down" :size="14" />
           </div>
         </div>
         <div class="field">
           <span class="field-label">拍号</span>
-          <div class="control select">
-            <select v-model="timeSignature">
-              <option v-for="t in TIME_SIGNATURES" :key="t">{{ t }}</option>
-            </select>
+          <div class="control select"><select v-model="timeSignature"><option v-for="beat in TIME_SIGNATURES" :key="beat" :value="beat">{{ beat || '自动' }}</option></select>
             <AppIcon class="chevron" name="chevron-down" :size="14" />
           </div>
         </div>
         <div class="field">
           <span class="field-label">推理步数</span>
-          <div class="control">
-            <input v-model="steps" type="number" min="1" max="100" />
-            <span class="suffix">turbo 建议 8</span>
-          </div>
-        </div>
-        <div class="field">
-          <span class="field-label">Shift</span>
-          <div class="control">
-            <input v-model="shift" type="number" min="1" max="5" step="0.1" />
-          </div>
+          <div class="control"><input v-model="steps" type="number" min="1" max="100" /><span class="suffix">turbo 建议 8</span></div>
         </div>
         <div class="field">
           <span class="field-label">seed</span>
-          <div class="control">
-            <input v-model="seed" type="number" placeholder="随机" />
-            <button class="random-btn" type="button" @click="randomizeSeed">随机</button>
-          </div>
+          <div class="control"><input v-model="seed" type="number" placeholder="随机" /><button class="random-btn" type="button" @click="randomizeSeed">随机</button></div>
         </div>
         <div class="field">
           <span class="field-label">批量</span>
-          <div class="control select">
-            <select v-model="batch">
-              <option v-for="b in BATCH_SIZES" :key="b">{{ b }}</option>
-            </select>
+          <div class="control select"><select v-model="batch"><option value="1">1</option><option value="2">2</option></select>
             <AppIcon class="chevron" name="chevron-down" :size="14" />
           </div>
-          <p class="hint">本机 6GB 显存实际只能跑 1 首</p>
+          <p class="hint">本机 6GB 实际只能跑 1 首</p>
         </div>
       </div>
-    </section>
 
-    <p class="note">参数会原样提交给本地模型；留空的项由后端取默认值。灵感模式由 LLM 自动补全这些参数。</p>
+      <p class="footnote">负向风格 / Thinking 需要内置 5Hz LM，本机 6GB 显存已关闭该模型，因此这里不提供；留空（自动）的项由后端取默认值。</p>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.custom-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
+.custom-form { display: flex; flex-direction: column; gap: var(--gap-lg); }
 .card { padding: 18px 20px; background: var(--bg); border: 1px solid var(--surface-3); border-radius: var(--radius-card); }
-.section-label { margin-bottom: 10px; color: var(--text-3); font-size: var(--fs-13); font-weight: var(--fw-medium); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-md); width: 100%; margin-bottom: 10px; }
+.card-title { color: var(--text-2); font-size: var(--fs-13); font-weight: var(--fw-medium); }
+.card-meta { display: flex; align-items: center; gap: 10px; }
+.card-hint, .count { color: var(--text-4); font-size: var(--fs-11); }
+.is-toggle { cursor: pointer; }
+.fold { color: var(--text-3); transition: transform var(--dur) var(--ease-out); }
+.fold.is-open { transform: rotate(180deg); }
 
-.textarea {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-1);
-  font-size: var(--fs-15);
-  line-height: 1.6;
-}
+.textarea { display: block; width: 100%; padding: 0; outline: none; background: transparent; color: var(--text-1); font-size: var(--fs-15); line-height: 1.6; }
 .textarea::placeholder { color: var(--text-4); }
-.caption { height: 96px; }
+.style { height: 88px; }
 .lyrics { height: 120px; }
-.count { margin-top: 6px; color: var(--text-4); font-size: var(--fs-11); text-align: right; }
+.tag-row { display: flex; flex-wrap: wrap; gap: var(--gap-sm); margin-top: var(--gap-lg); }
+.quick { height: 26px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-11); }
+.quick:hover { background: var(--surface-2-hover); color: var(--text-1); }
+.hint { margin-top: 6px; color: var(--text-4); font-size: var(--fs-11); line-height: 1.5; }
+.hint code { color: var(--text-3); }
 
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-lg); margin-top: var(--gap-xs); }
 .field { min-width: 0; }
 .field-label { display: block; margin-bottom: 6px; color: var(--text-3); font-size: var(--fs-12); }
-
-.control {
-  display: flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 14px;
-  background: var(--surface-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-thumb);
-}
+.control { display: flex; align-items: center; height: 44px; padding: 0 14px; background: var(--surface-2); border: 1px solid transparent; border-radius: var(--radius-thumb); }
 .control:focus-within { border-color: var(--accent); }
-.control input,
-.control select {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-1);
-  font-size: var(--fs-14);
-}
-.control input::placeholder { color: var(--text-4); }
+.control input, .control select { flex: 1; min-width: 0; height: 100%; padding: 0; outline: none; background: transparent; color: var(--text-1); font-size: var(--fs-14); }
 .control input[type='number'] { appearance: textfield; }
-
 .select { position: relative; }
 .select select { padding-right: 30px; appearance: none; cursor: pointer; }
 .select option { background: var(--surface-2); color: var(--text-1); }
-.chevron {
-  position: absolute;
-  top: 50%;
-  right: 14px;
-  color: var(--text-3);
-  pointer-events: none;
-  transform: translateY(-50%);
-}
+.chevron { position: absolute; top: 50%; right: 14px; color: var(--text-3); pointer-events: none; transform: translateY(-50%); }
 .suffix { flex: none; margin-left: 8px; color: var(--text-4); font-size: var(--fs-12); white-space: nowrap; }
 .random-btn { flex: none; margin-left: 8px; color: var(--text-3); font-size: var(--fs-11); }
 .random-btn:hover { color: var(--text-1); }
-.hint { margin-top: 6px; color: var(--text-4); font-size: var(--fs-11); line-height: 1.5; }
-
-.note { padding: 12px 14px; border-radius: var(--radius-thumb); background: var(--accent-soft); color: var(--text-2); font-size: var(--fs-12); line-height: 1.6; }
+.footnote { margin-top: 14px; color: var(--text-4); font-size: var(--fs-11); line-height: 1.6; }
 </style>

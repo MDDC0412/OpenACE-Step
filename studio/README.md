@@ -27,17 +27,18 @@ npm run typecheck  :: vue-tsc --noEmit
 ```
 src/
 ├── main.ts                 # 装配 Pinia/Router/全局样式
-├── App.vue                 # 三栏外壳（左 300 / 中 550 / 右自适应 + 底部播放条 113）
+├── App.vue                 # 两栏外壳（创作 550 + 作品库自适应 + 底部播放条 113）
 ├── router/index.ts         # / → /create
 ├── views/
-│   ├── CreateView.vue      # 中间创作区（排版）
-│   └── LibraryView.vue     # 右栏作品库（加载/错误/空状态）
+│   ├── CreateView.vue      # 左侧创作区（风格/歌词/高级设置、灵感和自定义）
+│   └── LibraryView.vue     # 右侧作品库（加载/错误/空状态）
 ├── composables/
 │   └── useCreateFlow.ts    # 创作状态机：润色 → 提交 → SSE 进度 → 结果
 ├── components/
-│   ├── layout/             # Sidebar、PlayerBar（真实 HTMLAudioElement）
+│   ├── layout/             # PlayerBar（真实 HTMLAudioElement）
 │   ├── create/             # SegmentedTabs / ModelSelect / PromptBox / GenerateButton
-│   │                       # PolishPanel（润色预览可编辑）/ ProgressPanel / ResultPanel / CustomForm
+│   │                       # PolishPanel（润色预览可编辑）/ ProgressPanel / ResultPanel
+│   │                       # CustomForm + StyleTagPicker（对齐官方 Custom 结构）
 │   ├── library/            # SearchBar / TrackRow / EmptyState
 │   └── ui/                 # AppIcon（统一图标）、AppToast（轻提示）
 ├── api/                    # 桥接层接口封装（见 api/README.md）
@@ -60,11 +61,26 @@ src/
 
 | 官方有、本机没有 | 处理 |
 |---|---|
+| 左侧导航栏（创作/探索切换） | **整栏移除**：本机只有「创作」一个入口，作品库同屏可见，导航没有内容可放 |
 | MCP / 开发者中心 / ACE Studio / 探索 / 社交 | 已移除，不做占位入口 |
-| 账号体系 / 升级 | 只显示本机使用者名称，没有账号入口 |
+| 账号体系 / 升级 | 已移除（单用户本机工具，没有账号） |
 | 上传音频（P4）、录音、快捷卡（翻唱/混搭/配歌，P5） | 未实现前不放入口；P4/P5 落地时再加回 |
 | 模型下拉默认 XL | 本机 6GB 只能跑 2B turbo，默认 Turbo，XL 标注不可用 |
 | 作品缩略图（官方是封面图） | 用 token 渐变占位，P4 接入真实封面 |
+
+### 自定义页与官方 Custom 的对齐情况
+
+官方 Custom = `Style`（可点建议标签）+ `Lyrics`（支持 `[Verse - 表演提示]`）+ `Advanced`（Duration / Tempo / Time signature / Key / Negative styles / Thinking）。本项目的对应关系：
+
+| 官方能力 | 本项目 | 说明 |
+|---|---|---|
+| Style + 建议标签 | ✅ 风格输入框 + 候选标签 | 标签点击追加英文关键词（模型对英文描述更敏感） |
+| Lyrics + 段落表演提示 | ✅ 歌词框 + 快捷插入 `[Verse]/[Chorus]` | |
+| Duration / Tempo / Time signature / Key | ✅ 收进「高级设置」 | 留空 = 自动（本机无 LM，不会真的推断，用后端默认值） |
+| 歌词语言 | ✅「高级设置 → 歌词语言」 | 通过上游 `vocal_language` 传给后端（zh/en/ja/ko/es） |
+| Negative styles | ❌ 不提供 | 依赖内置 5Hz LM 的 CFG 路径，本机 6GB 关闭 LM，传了也无效 |
+| Thinking | ❌ 不提供 | 同上，`thinking=true` 会直接报错 |
+| Style / Audio influence | ❌ 不提供 | 属于 CFG/参考音频工作流；turbo 是蒸馏无 CFG 模型，cover 属 P5 |
 
 ## P3 已知限制
 

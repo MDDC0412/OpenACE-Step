@@ -25,6 +25,7 @@ export async function submitGenerate(payload: GeneratePayload): Promise<Track> {
     seed: payload.seed ?? null,
     batch_size: payload.batch_size ?? 1,
     model: payload.model ?? null,
+    vocal_language: payload.vocal_language ?? '',
   }
   const data = await apiPost<RawTrack>('/api/generate', body)
   return toTrack(data)

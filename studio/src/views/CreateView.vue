@@ -17,6 +17,7 @@ import ProgressPanel from '@/components/create/ProgressPanel.vue'
 import PromptBox from '@/components/create/PromptBox.vue'
 import ResultPanel from '@/components/create/ResultPanel.vue'
 import SegmentedTabs from '@/components/create/SegmentedTabs.vue'
+import AppIcon from '@/components/ui/AppIcon.vue'
 import { MODELS, useCreateFlow } from '@/composables/useCreateFlow'
 
 const MODES = [
@@ -65,10 +66,16 @@ function onCustomClick(): void {
 
 <template>
   <section class="create">
-    <header class="create__header">
+    <!-- 没有左侧导航栏了，品牌标识放在创作区顶部 -->
+    <header class="create__brand">
+      <AppIcon name="music" :size="20" />
+      <span>ACE Music</span>
+    </header>
+
+    <div class="create__header">
       <SegmentedTabs :model-value="mode" :options="MODES" @update:model-value="setMode" />
       <ModelSelect v-model="model" :options="MODELS" />
-    </header>
+    </div>
 
     <div v-show="mode === 'inspiration'" class="create__body">
       <div class="create__prompt" :class="{ 'is-compact': hasPanel }">
@@ -139,10 +146,24 @@ function onCustomClick(): void {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: 37px var(--pad-panel-create) 4px;
+  padding: 24px var(--pad-panel-create) 4px;
   border-radius: var(--radius-panel);
   background: var(--surface);
   overflow: hidden;
+}
+
+/* 品牌（原左侧导航栏的内容，现在只剩标识本身） */
+.create__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 34px;
+  padding: 0 2px;
+  color: var(--text-1);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.2px;
 }
 
 .create__header {
@@ -152,6 +173,7 @@ function onCustomClick(): void {
   gap: var(--gap-2xl);
   height: var(--h-seg);
   flex: none;
+  margin-top: 12px;
 }
 
 .create__body {
@@ -160,7 +182,7 @@ function onCustomClick(): void {
   gap: var(--gap-2xl);
   flex: 1;
   min-height: 0;
-  margin-top: 38px;
+  margin-top: 24px;
 }
 
 .create__prompt {

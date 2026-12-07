@@ -37,6 +37,29 @@ export const MODELS: ModelOption[] = [
 /** 默认时长（秒），与桥接层下限一致 */
 const DEFAULT_DURATION = 30
 
+/** LLM 返回的语言名 → 上游 vocal_language 代码（上游字段是枚举式短码） */
+const LANGUAGE_CODES: Record<string, string> = {
+  中文: 'zh',
+  汉语: 'zh',
+  chinese: 'zh',
+  英文: 'en',
+  english: 'en',
+  日文: 'ja',
+  日语: 'ja',
+  japanese: 'ja',
+  韩文: 'ko',
+  韩语: 'ko',
+  korean: 'ko',
+  西班牙语: 'es',
+  spanish: 'es',
+}
+
+function toLanguageCode(language: string | undefined): string {
+  if (!language) return ''
+  const key = language.trim().toLowerCase()
+  return LANGUAGE_CODES[key] ?? LANGUAGE_CODES[language.trim()] ?? ''
+}
+
 export function useCreateFlow() {
   const library = useLibraryStore()
   const ui = useUiStore()
@@ -148,6 +171,7 @@ export function useCreateFlow() {
       time_signature: current.time_signature,
       duration: current.duration || DEFAULT_DURATION,
       model: model.value,
+      vocal_language: toLanguageCode(current.language),
     }
   }
 

@@ -89,6 +89,8 @@ export interface GeneratePayload {
   seed?: number | null
   batch_size?: number
   model?: string
+  /** 歌词语言（上游 vocal_language）：zh / en / ja …，留空用后端默认值 */
+  vocal_language?: string
 }
 
 /** 桥接服务健康信息 */

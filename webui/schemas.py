@@ -27,6 +27,8 @@ class GenerateRequest(BaseModel):
     batch_size: int = Field(default=1, ge=1, le=8)
     audio_format: Literal["mp3", "flac", "wav", "aac", "opus", "wav32"] = "mp3"
     model: str | None = None
+    # 歌词语言（上游字段 vocal_language，默认 en）；留空则用上游默认值
+    vocal_language: str = Field(default="", max_length=8, description="歌词语言，如 zh/en/ja")
 
     def to_backend_payload(self, settings: Settings) -> dict[str, Any]:
         """Convert the request into the upstream ``/release_task`` payload.
@@ -61,6 +63,8 @@ class GenerateRequest(BaseModel):
             payload["time_signature"] = self.time_signature
         if self.model:
             payload["model"] = self.model
+        if self.vocal_language:
+            payload["vocal_language"] = self.vocal_language.strip().lower()
         if self.seed is not None:
             payload["use_random_seed"] = False
             payload["seed"] = self.seed

@@ -1,10 +1,11 @@
 /**
- * App.vue —— 三栏布局外壳。
+ * App.vue —— 两栏布局外壳。
  *
- * 版式（对 1911×871 参考图实测，见 AGENT.md §5.1）：
- * 页面外距 12 / 左导航 300 / 中间创作区 550 / 右作品库自适应 / 栏间距 12 /
- * 底部播放条 113（横跨中+右两栏）/ 面板圆角 32。
- * 左栏贯穿到底，中/右两栏在底部为播放条让位；播放条区域不画背景，直接用页面底色。
+ * 本机是单用户、无账号、无云服务的工具，没有导航需求（创作区与作品库同屏可见），
+ * 所以不设左侧导航栏：左列创作区（550）+ 右列作品库（自适应），底部播放条横跨两栏。
+ *
+ * 版式沿用 P2 实测值：页面外距 12 / 栏间距 12 / 面板圆角 32 / 播放条 113；
+ * 品牌标识移入创作区顶部（见 CreateView）。
  */
 
 <script setup lang="ts">
@@ -12,7 +13,6 @@ import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterView } from 'vue-router'
 
 import PlayerBar from '@/components/layout/PlayerBar.vue'
-import Sidebar from '@/components/layout/Sidebar.vue'
 import AppToast from '@/components/ui/AppToast.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
@@ -79,8 +79,6 @@ onBeforeUnmount(stopPolling)
 
 <template>
   <div class="app">
-    <Sidebar class="app__sidebar" />
-
     <main class="app__create">
       <RouterView />
     </main>
@@ -98,7 +96,7 @@ onBeforeUnmount(stopPolling)
 <style scoped>
 .app {
   display: grid;
-  grid-template-columns: var(--w-sidebar) var(--w-create) minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--w-create)) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) var(--h-player);
   column-gap: var(--gap-page);
   height: 100vh;
@@ -106,28 +104,22 @@ onBeforeUnmount(stopPolling)
   background: var(--bg);
 }
 
-.app__sidebar {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  min-height: 0;
-}
-
 .app__create {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
   min-width: 0;
   min-height: 0;
 }
 
 .app__library {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1;
   min-width: 0;
   min-height: 0;
 }
 
 .app__player {
-  grid-column: 2 / span 2;
+  grid-column: 1 / span 2;
   grid-row: 2;
   min-width: 0;
 }
