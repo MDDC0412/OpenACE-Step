@@ -27,6 +27,7 @@ from webui.routes_assets import router as assets_router
 from webui.routes_audio import router as audio_router
 from webui.routes_cover import router as cover_router
 from webui.routes_events import router as events_router
+from webui.routes_export import router as export_router
 from webui.routes_extract import router as extract_router
 from webui.routes_llm import router as llm_router
 from webui.routes_models import router as models_router
@@ -84,6 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(assets_router)
     app.include_router(models_router)
     app.include_router(extract_router)
+    app.include_router(export_router)
     return app
 
 

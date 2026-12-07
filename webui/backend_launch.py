@@ -105,6 +105,10 @@ def main() -> None:
         sys.path.insert(0, str(PROJECT_ROOT))
     _load_project_env()
     _install_quantization_default(_read_quantization_default())
+    # 生成时顺便产出 LRC 歌词时间戳（同样只是补丁，不改上游源码）
+    from webui import lrc_support
+
+    lrc_support.install()
     from acestep.api_server import main as api_main
 
     api_main()

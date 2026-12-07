@@ -152,6 +152,9 @@ def serialize_track(track: dict[str, Any]) -> dict[str, Any]:
         # 分轨结果：同一次提取的多条音轨共享 group_id，stem_name 是这条轨道的音轨名
         "group_id": track.get("group_id") or None,
         "stem_name": track.get("stem_name") or None,
+        # 歌词时间轴（生成时由模型对齐算出；纯器乐或算失败时为 null）
+        "has_lrc": bool(track.get("lrc_text")),
+        "lrc_url": f"/api/tracks/{track['id']}/lrc" if track.get("lrc_text") else None,
         "audio_url": f"/api/audio/{track['id']}" if succeeded else None,
         "download_url": f"/api/audio/{track['id']}?download=1" if succeeded else None,
         # 版本号让前端在换封面后自动失效缓存：优先 updated_at，老数据退回 created_at

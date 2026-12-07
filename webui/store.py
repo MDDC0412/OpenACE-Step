@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     favorite      INTEGER NOT NULL DEFAULT 0,
     group_id      TEXT,
     stem_name     TEXT,
+    lrc_text      TEXT,
     created_at    INTEGER NOT NULL,
     updated_at    INTEGER NOT NULL
 );
@@ -51,7 +52,7 @@ FIELDS = (
     "task_id", "status", "source", "task_type", "mode", "title", "caption", "lyrics",
     "bpm", "key_scale", "time_signature", "duration", "model", "seed",
     "params_json", "audio_path", "audio_format", "cover_path", "error", "favorite",
-    "group_id", "stem_name",
+    "group_id", "stem_name", "lrc_text",
 )
 
 STATUS_QUEUED = "queued"
@@ -78,7 +79,7 @@ def init_db(db_path: Path) -> None:
     with _connect(db_path) as conn:
         conn.executescript(SCHEMA)
         columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
-        for name in ("cover_path", "title", "group_id", "stem_name"):
+        for name in ("cover_path", "title", "group_id", "stem_name", "lrc_text"):
             if name not in columns:
                 conn.execute(f"ALTER TABLE tracks ADD COLUMN {name} TEXT")
 
@@ -137,6 +138,16 @@ def list_tracks(db_path: Path, limit: int = 50, offset: int = 0) -> list[dict]:
         rows = conn.execute(
             "SELECT * FROM tracks ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (limit, offset),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_by_group(db_path: Path, group_id: str) -> list[dict]:
+    """Return every stem of one extraction group, in creation order."""
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM tracks WHERE group_id = ? ORDER BY created_at ASC, stem_name ASC",
+            (group_id,),
         ).fetchall()
     return [dict(row) for row in rows]
 

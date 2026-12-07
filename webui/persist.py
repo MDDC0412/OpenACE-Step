@@ -77,6 +77,8 @@ async def save_result(
             logger.info("track %s deleted during download, dropping result", target_id)
             return target_id, None
         path = await asyncio.to_thread(save_audio, settings, target_id, payload, audio_format)
+        # 上游若在生成时算出了 LRC，随结果一起落库（纯器乐/算失败时为空）
+        lrc_text = str(item.get("lrc") or "").strip() or None
         await asyncio.to_thread(
             store.update_track,
             settings.db_path,
@@ -84,6 +86,7 @@ async def save_result(
             status=store.STATUS_SUCCEEDED,
             audio_path=str(path),
             audio_format=audio_format,
+            lrc_text=lrc_text,
             error=None,
         )
         if on_pending is not None:
