@@ -19,16 +19,17 @@ const ui = useUiStore()
 <style scoped>
 .toast {
   position: fixed;
-  left: 50%;
-  bottom: calc(var(--h-player) + var(--gap-3xl));
+  top: var(--gap-3xl);
+  right: var(--gap-3xl);
   z-index: var(--z-toast);
-  transform: translateX(-50%);
+  max-width: 360px;
   padding: var(--gap-md) var(--gap-2xl);
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-tile);
   background: var(--surface-2);
   color: var(--text-1);
   font-size: var(--fs-14);
+  line-height: 1.6;
   box-shadow: var(--shadow-pop);
   pointer-events: none;
 }
@@ -43,6 +44,6 @@ const ui = useUiStore()
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translate(-50%, var(--gap-md));
+  transform: translateX(var(--gap-lg));
 }
 </style>

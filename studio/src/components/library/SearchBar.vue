@@ -10,10 +10,8 @@ import { ref } from 'vue'
 
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useLibraryStore } from '@/stores/library'
-import { useUiStore } from '@/stores/ui'
 
 const library = useLibraryStore()
-const ui = useUiStore()
 
 /** 中文/日文输入法组词中：此时 @input 拿到的是未上屏的拼音，不能立刻过滤 */
 const composing = ref(false)
@@ -49,26 +47,16 @@ function onCompositionEnd(event: Event): void {
       </button>
     </div>
 
-    <button class="action action--icon" type="button" aria-label="筛选" @click="ui.notify('筛选暂未开放')">
-      <AppIcon name="filter" :size="18" />
-    </button>
-    <button class="action action--icon" type="button" aria-label="排序" @click="ui.notify('排序暂未开放')">
-      <AppIcon name="sort" :size="18" />
-    </button>
     <button
-      class="action action--liked"
+      class="action"
       :class="{ 'is-active': library.filter === 'liked' }"
       type="button"
-      aria-label="已喜欢"
+      aria-label="只看已喜欢"
       :aria-pressed="library.filter === 'liked'"
       @click="library.toggleFilter('liked')"
     >
       <AppIcon name="heart" :size="16" />
       <span class="action__label">已喜欢</span>
-    </button>
-    <button class="action action--upload" type="button" aria-label="上传" @click="ui.notify('上传功能暂未开放')">
-      <AppIcon name="upload" :size="16" />
-      <span class="action__label">上传</span>
     </button>
   </div>
 </template>
@@ -146,28 +134,15 @@ function onCompositionEnd(event: Event): void {
   color: var(--text-1);
 }
 
-.action--icon {
-  width: var(--h-search);
-}
-
-.action--liked {
-  width: 75px;
-}
-
-.action--liked.is-active,
-.action--liked.is-active:hover {
+.action.is-active,
+.action.is-active:hover {
   background: var(--accent-soft);
   color: var(--text-1);
 }
 
-.action--upload {
-  width: 61px;
-}
-
-/* 窄屏：已喜欢 / 上传只留图标 */
+/* 窄视口：已喜欢只留图标 */
 @media (max-width: 1560px) {
-  .action--liked,
-  .action--upload {
+  .action {
     width: var(--h-search);
     padding: 0;
   }
@@ -180,12 +155,6 @@ function onCompositionEnd(event: Event): void {
 @media (max-width: 1400px) {
   .search-row {
     gap: var(--gap-md);
-  }
-}
-
-@media (max-width: 1320px) {
-  .action--upload {
-    display: none;
   }
 }
 </style>
