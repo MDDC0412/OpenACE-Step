@@ -1,0 +1,79 @@
+/**
+ * 统一 HTTP 封装：前端只允许通过这里访问 `/api/**`（组件里不出现 fetch）。
+ *
+ * 错误一律翻译成可读中文，并按「连不上桥接 / 超时 / HTTP 错误」区分，
+ * 供 UI 展示可操作的提示（例如「先运行 start_studio.cmd」）。
+ */
+
+const DEFAULT_TIMEOUT_MS = 30_000
+/** 提交生成是同步返回的（提交即返回 task_id），但后端排队时可能慢一点 */
+const SUBMIT_TIMEOUT_MS = 60_000
+
+export class ApiError extends Error {
+  /** HTTP 状态码；0 表示连不上 / 超时 */
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'DELETE'
+  body?: unknown
+  timeoutMs?: number
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT_MS } = options
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(path, {
+      method,
+      signal: controller.signal,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const text = await response.text()
+    let parsed: unknown = null
+    try {
+      parsed = text ? JSON.parse(text) : null
+    } catch {
+      parsed = null
+    }
+    if (!response.ok) {
+      const detail = (parsed as { detail?: string } | null)?.detail
+      throw new ApiError(detail || `请求失败（HTTP ${response.status}）`, response.status)
+    }
+    if (parsed === null) {
+      throw new ApiError('桥接服务返回了非 JSON 内容', response.status)
+    }
+    return parsed as T
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError('请求超时：推理后端可能正在预热，稍后再试', 0)
+    }
+    throw new ApiError('无法连接桥接服务（127.0.0.1:8187），请先运行 start_studio.cmd', 0)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** GET 一个 JSON 接口 */
+export function apiGet<T>(path: string): Promise<T> {
+  return request<T>(path)
+}
+
+/** POST 一个 JSON 接口 */
+export function apiPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+  return request<T>(path, { method: 'POST', body, timeoutMs: timeoutMs ?? SUBMIT_TIMEOUT_MS })
+}
+
+/** DELETE 一个接口 */
+export function apiDelete<T>(path: string): Promise<T> {
+  return request<T>(path, { method: 'DELETE' })
+}

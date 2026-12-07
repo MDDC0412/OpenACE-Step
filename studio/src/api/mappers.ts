@@ -1,0 +1,103 @@
+/**
+ * 桥接层返回体 → 前端 Track 的映射。
+ *
+ * 桥接层只给「事实字段」（caption/lyrics/状态/地址），标题与封面留给 UI 派生：
+ * - title：有结构化歌词时取首行歌词，否则截断 caption（P4 会由用户/LLM 命名）
+ * - cover：按 id 稳定散列到 1..6 的占位渐变（P4 换真实封面）
+ */
+
+import type { Track, TrackSource, TrackStatus } from '@/types'
+
+/** `GET /api/library` 里单条记录的原始形状 */
+export interface RawTrack {
+  id: string
+  status: TrackStatus
+  mode?: string | null
+  task_type?: string | null
+  caption?: string | null
+  lyrics?: string | null
+  bpm?: number | null
+  key_scale?: string | null
+  time_signature?: string | null
+  duration?: number | null
+  model?: string | null
+  seed?: string | number | null
+  error?: string | null
+  favorite?: boolean | number | null
+  created_at?: number | null
+  audio_url?: string | null
+  download_url?: string | null
+  source?: string | null
+}
+
+const MAX_TITLE = 24
+
+/** 上游模型 ID → 展示名（未知 ID 原样显示） */
+const MODEL_LABELS: Record<string, string> = {
+  'acestep-v15-turbo': 'ACE-Step v1.5 Turbo',
+  'acestep-v15-sft': 'ACE-Step v1.5 SFT',
+  'acestep-v15-base': 'ACE-Step v1.5 Base',
+  'acestep-v15-xl': 'ACE-Step v1.5 XL',
+}
+
+function modelLabel(model: string | null | undefined): string | null {
+  if (!model) return null
+  return MODEL_LABELS[model] ?? model
+}
+
+/** 从歌词里取第一行「唱词」（跳过 [Verse] 这类结构标签） */
+function firstLyricLine(lyrics: string): string {
+  const line = lyrics
+    .split('\n')
+    .map((item) => item.trim())
+    .find((item) => item.length > 0 && !item.startsWith('['))
+  return line ?? ''
+}
+
+/** 派生短标题 */
+function deriveTitle(raw: RawTrack): string {
+  const lyricLine = firstLyricLine(raw.lyrics ?? '')
+  const source = lyricLine || (raw.caption ?? '').trim()
+  if (!source) {
+    if (raw.status === 'failed') return '生成失败'
+    if (raw.status === 'queued' || raw.status === 'running') return '生成中…'
+    return '未命名作品'
+  }
+  return source.length > MAX_TITLE ? `${source.slice(0, MAX_TITLE)}…` : source
+}
+
+/** 按 id 稳定散列到 1..6 */
+function coverIndex(id: string): number {
+  let hash = 0
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) % 6
+  }
+  return hash + 1
+}
+
+/** 归一化一条记录 */
+export function toTrack(raw: RawTrack): Track {
+  const seed = raw.seed
+  return {
+    id: raw.id,
+    status: raw.status,
+    mode: raw.mode === 'inspiration' ? 'inspiration' : 'custom',
+    task_type: raw.task_type ?? 'text2music',
+    title: deriveTitle(raw),
+    caption: (raw.caption ?? '').trim(),
+    lyrics: raw.lyrics ?? '',
+    bpm: raw.bpm ?? null,
+    key_scale: raw.key_scale ?? '',
+    time_signature: raw.time_signature ?? '',
+    duration: raw.duration ?? 0,
+    model: modelLabel(raw.model),
+    seed: seed === null || seed === undefined || seed === '' ? null : Number(seed),
+    error: raw.error ?? null,
+    favorite: Boolean(raw.favorite),
+    created_at: raw.created_at ?? Date.now(),
+    audio_url: raw.audio_url ?? null,
+    download_url: raw.download_url ?? null,
+    source: (raw.source === 'upload' ? 'upload' : 'generate') as TrackSource,
+    cover: coverIndex(raw.id),
+  }
+}
