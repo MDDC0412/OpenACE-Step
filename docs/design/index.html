@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ACE-Step 本地音乐创作台 · 设计总览</title>
+<style>
+  :root {
+    --bg: #0b0b0f;
+    --bg-soft: #101017;
+    --panel: #12121a;
+    --panel-2: #16161f;
+    --line: rgba(255, 255, 255, 0.07);
+    --line-strong: rgba(255, 255, 255, 0.13);
+    --text: #d7d7e0;
+    --text-2: #9a9aa8;
+    --text-3: #6f6f7e;
+    --accent: #5b7cff;
+    --accent-soft: rgba(91, 124, 255, 0.13);
+    --accent-line: rgba(91, 124, 255, 0.32);
+    --ok: #48b78a;
+    --warn: #c9a24a;
+    --radius: 16px;
+    --radius-sm: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+            "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1100px 520px at 18% -10%, rgba(91, 124, 255, 0.10), transparent 62%),
+      radial-gradient(900px 480px at 92% 0%, rgba(91, 124, 255, 0.055), transparent 58%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+  .wrap {
+    width: 100%;
+    max-width: 1600px;
+    margin: 0 auto;
+    padding: clamp(20px, 3.2vw, 46px) clamp(16px, 3vw, 48px) 64px;
+  }
+
+  /* ---------------- 头部 ---------------- */
+  .hero { padding: 8px 0 30px; border-bottom: 1px solid var(--line); }
+
+  .hero__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 11px;
+    border: 1px solid var(--accent-line);
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: #b9c5ff;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    margin-bottom: 18px;
+  }
+
+  .hero__dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px rgba(91, 124, 255, 0.18);
+  }
+
+  h1 {
+    margin: 0 0 14px;
+    font-size: clamp(27px, 3.4vw, 42px);
+    line-height: 1.22;
+    letter-spacing: -0.5px;
+    font-weight: 650;
+    color: #f2f2f7;
+  }
+
+  .hero__lead {
+    margin: 0;
+    max-width: 74ch;
+    color: var(--text-2);
+    font-size: clamp(14px, 1.15vw, 16px);
+  }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+
+  .chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 7px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    font-size: 12.5px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .chip b {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: #cdd5ff;
+  }
+
+  /* ---------------- 区块 ---------------- */
+  section { padding-top: 44px; }
+
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+
+  .sec-head h2 {
+    margin: 0;
+    font-size: clamp(18px, 1.6vw, 22px);
+    font-weight: 620;
+    letter-spacing: -0.2px;
+    color: #e9e9f0;
+  }
+
+  .sec-head p { margin: 0; color: var(--text-3); font-size: 13px; }
+
+  .sec-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    border: 1px solid var(--accent-line);
+    border-radius: 6px;
+    padding: 1px 7px;
+    background: var(--accent-soft);
+  }
+
+  /* ---------------- 架构图（纯 CSS 盒子） ---------------- */
+  .stack { display: grid; gap: 0; }
+
+  .layer {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 18px;
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    align-items: start;
+  }
+
+  .layer + .layer { margin-top: 0; }
+
+  .layer__name {
+    font-size: 13px;
+    font-weight: 620;
+    color: #e6e6ee;
+    letter-spacing: 0.02em;
+  }
+
+  .layer__meta {
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--text-3);
+    word-break: break-all;
+  }
+
+  .layer__body { display: grid; gap: 10px; }
+
+  .units { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .unit {
+    padding: 7px 11px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: #0e0e15;
+    font-size: 12.5px;
+    color: var(--text-2);
+  }
+
+  .unit code { font-family: var(--mono); font-size: 11.5px; color: #a9b6ff; }
+
+  .unit--accent { border-color: var(--accent-line); background: rgba(91, 124, 255, 0.07); color: #c6ceff; }
+
+  .layer-note {
+    font-size: 12.5px;
+    color: var(--text-3);
+    padding-left: 186px;
+    margin: 8px 0 0;
+  }
+
+  .connector {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 9px 0;
+    color: var(--text-3);
+  }
+
+  .connector__line { width: 1px; height: 14px; background: var(--line-strong); }
+  .connector__label { font-size: 11.5px; font-family: var(--mono); color: var(--text-3); }
+  .connector__arrow { font-size: 12px; line-height: 1; color: var(--accent); }
+
+  /* ---------------- 数据落点 ---------------- */
+  .stores {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .store {
+    padding: 13px 15px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+  }
+
+  .store__path {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #cdd5ff;
+    word-break: break-all;
+  }
+
+  .store__what { margin-top: 5px; font-size: 12.5px; color: var(--text-3); }
+
+  /* ---------------- 流程 ---------------- */
+  .flows { display: grid; gap: 14px; }
+
+  .flow {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    padding: 16px 18px 18px;
+  }
+
+  .flow__title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #e8e8f0;
+  }
+
+  .flow__title span {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-3);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 0 6px;
+  }
+
+  .chain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    margin-top: 12px;
+  }
+
+  .node {
+    padding: 6px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: #0d0d14;
+    font-size: 12.5px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .node--bridge { border-color: var(--accent-line); background: rgba(91, 124, 255, 0.09); color: #c6ceff; }
+  .node--store { border-style: dashed; color: var(--text-3); }
+
+  .arrow { color: var(--text-3); font-size: 12px; }
+
+  /* 长路径 / 长参数在窄屏下断行，避免把整页撑出横向滚动 */
+  .unit, .doc__path, .connector__label, .flow__note { overflow-wrap: anywhere; }
+  .layer__body, .units, .flow, .chain, .card, .store, .doc, .principle { min-width: 0; }
+
+  .flow__note {
+    margin: 12px 0 0;
+    font-size: 12.5px;
+    line-height: 1.75;
+    color: var(--text-3);
+  }
+
+  .flow__note b { color: var(--text-2); font-weight: 600; }
+
+  /* ---------------- 功能卡片 ---------------- */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(248px, 1fr));
+    gap: 12px;
+  }
+
+  .card {
+    padding: 17px 18px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    transition: border-color 160ms ease, transform 160ms ease;
+  }
+
+  .card:hover { border-color: var(--line-strong); }
+
+  .card__tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-3);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 0 6px;
+    margin-bottom: 9px;
+  }
+
+  .card h3 {
+    margin: 0 0 6px;
+    font-size: 14.5px;
+    font-weight: 620;
+    color: #eaeaf2;
+  }
+
+  .card p { margin: 0; font-size: 12.8px; line-height: 1.72; color: var(--text-3); }
+
+  .card p code {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: #a9b6ff;
+    background: rgba(91, 124, 255, 0.09);
+    border-radius: 4px;
+    padding: 0 4px;
+  }
+
+  /* ---------------- 原则清单 ---------------- */
+  .principles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--line);
+  }
+
+  .principle {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px 18px;
+    background: var(--panel);
+  }
+
+  .principle__n {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--accent);
+    padding-top: 2px;
+  }
+
+  .principle h3 { margin: 0 0 5px; font-size: 13.5px; font-weight: 600; color: #e6e6ee; }
+  .principle p { margin: 0; font-size: 12.6px; line-height: 1.72; color: var(--text-3); }
+
+  /* ---------------- 文档链接 ---------------- */
+  .docs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 12px;
+  }
+
+  .doc {
+    display: block;
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: inherit;
+    transition: border-color 160ms ease, background 160ms ease;
+  }
+
+  .doc:hover {
+    border-color: var(--accent-line);
+    background: #13131d;
+    text-decoration: none;
+  }
+
+  .doc__no { font-family: var(--mono); font-size: 11.5px; color: var(--text-3); }
+  .doc__name { margin: 8px 0 6px; font-size: 14.5px; font-weight: 620; color: #eaeaF2; }
+  .doc__desc { font-size: 12.6px; line-height: 1.7; color: var(--text-3); }
+  .doc__path { margin-top: 12px; font-family: var(--mono); font-size: 11.5px; color: var(--accent); }
+
+  /* ---------------- 页脚 ---------------- */
+  footer {
+    margin-top: 46px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 26px;
+    justify-content: space-between;
+    font-size: 12.4px;
+    color: var(--text-3);
+  }
+
+  footer code { font-family: var(--mono); font-size: 11.5px; color: var(--text-2); }
+
+  /* ---------------- 窄屏 ---------------- */
+  @media (max-width: 860px) {
+    .layer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .layer-note { padding-left: 0; }
+    .node { white-space: normal; }
+    .chain { gap: 6px; }
+    .node { font-size: 12px; }
+  }
+
+  @media (max-width: 520px) {
+    body { font-size: 14px; }
+    .hero__lead { font-size: 14px; }
+    .layer { padding: 14px; }
+    .card, .doc, .flow { padding: 14px; }
+    .flow__title { align-items: flex-start; flex-direction: column; gap: 4px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= 头部 ================= -->
+  <header class="hero">
+    <div class="hero__eyebrow"><span class="hero__dot"></span>离线自包含 · 单文件总览</div>
+    <h1>ACE-Step 本地音乐创作台</h1>
+    <p class="hero__lead">
+      把开源的 ACE-Step 1.5 音乐生成模型跑在本地 6GB 显存的机器上，并为其写一套完整的 Web 创作台：
+      四类创作模式（灵感 / 自定义 / 翻唱 / 重绘）、三项高级编辑（分轨 / 加层 / 续写）、作品库、播放器与全屏歌词、导出与设置。
+      前端 Vue 3（:5173）→ 桥接层 FastAPI（:8187）→ 上游推理 API（:8001），数据落在本地 SQLite 与文件目录。
+    </p>
+    <div class="chips">
+      <span class="chip">前端 <b>:5173</b></span>
+      <span class="chip">桥接层 <b>:8187</b></span>
+      <span class="chip">推理后端 <b>:8001</b></span>
+      <span class="chip">作品库 <b>SQLite · WAL</b></span>
+      <span class="chip">显存 <b>6GB · INT8</b></span>
+      <span class="chip">模型 <b>turbo ⇄ base</b></span>
+    </div>
+  </header>
+
+  <!-- ================= 一、架构 ================= -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <h2>三层架构</h2>
+      <p>浏览器只认相对路径 /api/**，跨域、作品库、文件落地都由中间层消化</p>
+    </div>
+
+    <div class="stack">
+      <div class="layer">
+        <div>
+          <div class="layer__name">前端 · 展示与交互</div>
+          <div class="layer__meta">Vue 3 + Pinia<br />Vite dev server<br />:5173</div>
+        </div>
+        <div class="layer__body">
+          <div class="units">
+            <span class="unit">创作区 <code>views/CreateView.vue</code></span>
+            <span class="unit">作品库 <code>views/LibraryView.vue</code></span>
+            <span class="unit">播放条 <code>layout/PlayerBar.vue</code></span>
+            <span class="unit">全屏歌词 <code>layout/FullscreenLyrics.vue</code></span>
+            <span class="unit">状态机 <code>composables/useCreateFlow.ts</code></span>
+            <span class="unit">接口层 <code>api/*.ts</code>（组件不直接 fetch）</span>
+            <span class="unit">设计令牌 <code>styles/tokens.css</code></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="connector">
+        <div class="connector__line"></div>
+        <div class="connector__arrow">▼</div>
+        <div class="connector__label">相对路径 /api/** · Vite 开发代理转发</div>
+      </div>
+
+      <div class="layer">
+        <div>
+          <div class="layer__name">桥接层 · 本项目的核心</div>
+          <div class="layer__meta">FastAPI + httpx<br />uvicorn<br />:8187</div>
+        </div>
+        <div class="layer__body">
+          <div class="units">
+            <span class="unit unit--accent">作品库 CRUD <code>routes.py · store.py</code></span>
+            <span class="unit unit--accent">任务编排与轮询 <code>jobs.py</code></span>
+            <span class="unit unit--accent">SSE 进度推送 <code>routes_events.py</code></span>
+            <span class="unit">payload 组装与能力校验 <code>tasks.py</code></span>
+            <span class="unit">模型清单与预热 <code>models.py · routes_models.py</code></span>
+            <span class="unit">素材与临时镜像 <code>assets.py</code></span>
+            <span class="unit">音频 Range 服务 <code>audio.py</code></span>
+            <span class="unit">封面读写与生成 <code>cover.py</code></span>
+            <span class="unit">上传分析 <code>analysis.py</code></span>
+            <span class="unit">导出打包 <code>routes_export.py</code></span>
+            <span class="unit">设置热加载 <code>config.py · settings_store.py</code></span>
+            <span class="unit">LLM 润色 <code>llm.py</code></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="connector">
+        <div class="connector__line"></div>
+        <div class="connector__arrow">▼</div>
+        <div class="connector__label">httpx · Bearer Key · NO_PROXY 直连</div>
+      </div>
+
+      <div class="layer">
+        <div>
+          <div class="layer__name">推理层 · 只读依赖</div>
+          <div class="layer__meta">ACE-Step 1.5<br />acestep/api_server.py<br />:8001</div>
+        </div>
+        <div class="layer__body">
+          <div class="units">
+            <span class="unit"><code>POST /release_task</code> 提交任务</span>
+            <span class="unit"><code>POST /query_result</code> 查询状态</span>
+            <span class="unit"><code>GET /v1/models</code> 模型清单</span>
+            <span class="unit"><code>GET /v1/model_inventory</code> 能力表</span>
+            <span class="unit"><code>POST /v1/init</code> 运行时切换模型（≈9s）</span>
+            <span class="unit">DiT（turbo / base）+ VAE</span>
+            <span class="unit">INT8 量化 · 内置 5Hz LM 关闭</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="layer-note">
+      上游源码不做任何修改：桥接层只用 HTTP 调用它，另在启动器里打两处进程内补丁（量化默认值、歌词时间轴）。
+    </p>
+
+    <div class="stores">
+      <div class="store">
+        <div class="store__path">data/library.db</div>
+        <div class="store__what">作品库：状态 / 元数据 / 参数快照 / 分组 / 喜欢 / LRC</div>
+      </div>
+      <div class="store">
+        <div class="store__path">data/audio/YYYY-MM-DD/</div>
+        <div class="store__what">生成与上传的音频，文件名 {track_id}.{ext}</div>
+      </div>
+      <div class="store">
+        <div class="store__path">data/covers/</div>
+        <div class="store__what">封面图 {track_id}.{png|jpg|webp}</div>
+      </div>
+      <div class="store">
+        <div class="store__path">data/assets/</div>
+        <div class="store__what">翻唱/重绘的输入素材（不进作品库，7 天过期）</div>
+      </div>
+      <div class="store">
+        <div class="store__path">%TEMP%/acestep_bridge_assets/</div>
+        <div class="store__what">提交前复制的素材镜像：上游只接受临时目录内的绝对路径</div>
+      </div>
+      <div class="store">
+        <div class="store__path">data/settings.json</div>
+        <div class="store__what">页面保存的 LLM / 图片模型配置，原子写、密钥不外泄</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 二、关键流程 ================= -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <h2>关键流程</h2>
+      <p>节点与状态都能在代码里找到对应函数</p>
+    </div>
+
+    <div class="flows">
+      <div class="flow">
+        <div class="flow__title">生成任务全链路 <span>routes → jobs → persist → SSE</span></div>
+        <div class="chain">
+          <span class="node">提交表单</span><span class="arrow">→</span>
+          <span class="node node--bridge">组装 payload + 能力校验</span><span class="arrow">→</span>
+          <span class="node node--store">INSERT tracks(status=queued)</span><span class="arrow">→</span>
+          <span class="node node--bridge">POST /release_task</span><span class="arrow">→</span>
+          <span class="node node--store">status=running</span><span class="arrow">→</span>
+          <span class="node">每 1s 轮询 /query_result</span><span class="arrow">→</span>
+          <span class="node node--bridge">下载音频</span><span class="arrow">→</span>
+          <span class="node node--store">data/audio + status=succeeded</span><span class="arrow">→</span>
+          <span class="node">SSE done → 结果卡</span>
+        </div>
+        <p class="flow__note">
+          轮询连续报错 3 次或超过 900 秒即判失败；<b>批量结果逐条独立落库</b>，一条坏文件不影响其他结果；
+          SSE 先订阅再读快照，避免漏事件，并在连接时修复「进程重启后遗留的僵死运行中记录」。
+        </p>
+      </div>
+
+      <div class="flow">
+        <div class="flow__title">模型按需切换与预热 <span>6GB 显存只能常驻一个 DiT</span></div>
+        <div class="chain">
+          <span class="node">切页签 / 换模型</span><span class="arrow">→</span>
+          <span class="node">700ms 防抖</span><span class="arrow">→</span>
+          <span class="node node--bridge">POST /api/models/warm</span><span class="arrow">→</span>
+          <span class="node">有任务在跑？等待 ≤180s</span><span class="arrow">→</span>
+          <span class="node node--bridge">POST /v1/init（≈9s，串行）</span><span class="arrow">→</span>
+          <span class="node">前端每 1.5s 轮询状态</span><span class="arrow">→</span>
+          <span class="node">点「生成」时通常已就绪</span>
+        </div>
+        <p class="flow__note">
+          切换的 9 秒是权重搬运的物理时间，只能被<b>提前掉</b>、不能加速；高级三项固定用 base，避免来回切两次。
+        </p>
+      </div>
+
+      <div class="flow">
+        <div class="flow__title">歌词时间轴（LRC）生成与质量判定 <span>lrc_support.py</span></div>
+        <div class="chain">
+          <span class="node">生成成功</span><span class="arrow">→</span>
+          <span class="node node--bridge">对齐：试 3 个种子</span><span class="arrow">→</span>
+          <span class="node">打分：时间戳数 / 递增 / 跨度</span><span class="arrow">→</span>
+          <span class="node">退化检测</span><span class="arrow">→</span>
+          <span class="node node--store">lrc_text 落库</span><span class="arrow">→</span>
+          <span class="node">全屏歌词 / 导出 .lrc</span>
+        </div>
+        <p class="flow__note">
+          时间戳少于 2 个、大半重复或时间倒流 → <b>判定退化，直接不出 LRC</b>：宁可没有时间轴，也不给假时间轴。
+          补救只能由用户点「换一版」（换随机种子重生成，最多 3 次），因为歌会变。
+        </p>
+      </div>
+
+      <div class="flow">
+        <div class="flow__title">分轨：多音轨 → 共享 group_id → 作品库折叠 <span>routes_extract.py</span></div>
+        <div class="chain">
+          <span class="node">选 1–6 条音轨</span><span class="arrow">→</span>
+          <span class="node node--bridge">源音频只镜像一次</span><span class="arrow">→</span>
+          <span class="node node--store">N 行共享 group_id</span><span class="arrow">→</span>
+          <span class="node">逐条提交（单条失败不连坐）</span><span class="arrow">→</span>
+          <span class="node">同一组折叠成一张卡</span>
+        </div>
+        <p class="flow__note">
+          上游一次请求只能提取一条音轨，所以「一次选多条」在桥接层展开；前端折叠是纯函数，组内可逐条播放、整组导出。
+        </p>
+      </div>
+
+      <div class="flow">
+        <div class="flow__title">上传音频 → 落盘 → 分析 → 入库 <span>routes_upload.py · analysis.py</span></div>
+        <div class="chain">
+          <span class="node">浏览器校类型 + 40MB</span><span class="arrow">→</span>
+          <span class="node">base64</span><span class="arrow">→</span>
+          <span class="node node--bridge">解码 + 格式白名单</span><span class="arrow">→</span>
+          <span class="node node--store">写 data/audio</span><span class="arrow">→</span>
+          <span class="node">soundfile 时长 + librosa 截前 60s 算 BPM/调性</span><span class="arrow">→</span>
+          <span class="node node--store">INSERT tracks</span>
+        </div>
+        <p class="flow__note">
+          先落盘再分析：分析失败绝不能让上传变 500，缺 librosa 时只退化为「未识别出节拍/调性」；写库失败要把已落盘文件回滚掉。
+        </p>
+      </div>
+
+      <div class="flow">
+        <div class="flow__title">封面：上传 / 生成 <span>routes_cover.py · cover.py</span></div>
+        <div class="chain">
+          <span class="node">浏览器校类型 + 8MB</span><span class="arrow">→</span>
+          <span class="node node--bridge">MIME 白名单 → 扩展名</span><span class="arrow">→</span>
+          <span class="node node--store">covers/{track_id}.ext</span><span class="arrow">→</span>
+          <span class="node">cover_url 带 ?v=updated_at</span>
+        </div>
+        <p class="flow__note">
+          生成走 OpenAI 兼容图片模型：优先 b64_json，不认该参数则退回默认参数重试；返回外链时只允许 http(s) 并拒绝回环/内网地址。
+        </p>
+      </div>
+
+      <div class="flow">
+        <div class="flow__title">导出打包 <span>routes_export.py · 纯本地</span></div>
+        <div class="chain">
+          <span class="node">勾选：音频 / 信息 / 参数 / LRC</span><span class="arrow">→</span>
+          <span class="node node--bridge">内存里 ZipFile</span><span class="arrow">→</span>
+          <span class="node">缺什么少打什么</span><span class="arrow">→</span>
+          <span class="node">RFC 5987 中文文件名</span>
+        </div>
+        <p class="flow__note">
+          一个文件都没打进去时才返回错误；分轨组导出把整组音轨放进同一个 zip，文件名前缀保持音轨顺序。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 三、功能 ================= -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <h2>功能一览</h2>
+      <p>只列界面上真实存在、且在本机真实生效的入口</p>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <span class="card__tag">inspiration</span>
+        <h3>灵感：一句话 → 参数 → 出歌</h3>
+        <p>LLM 把一句话扩写成 <code>caption/lyrics/bpm/调性/拍号/时长/语言</code>，可编辑确认后再提交。LLM 未配置时降级为「直接用原话当描述」，不阻塞出歌。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">custom</span>
+        <h3>自定义：全参数手填</h3>
+        <p>风格 / 歌词 / BPM / 调性 / 拍号 / 时长 / 歌词语言，可选参考音频；步数、shift、种子、音频格式在高级设置里。空值一律不写进上游 payload。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">cover</span>
+        <h3>翻唱</h3>
+        <p>源音频 + 风格描述 + 还原强度（0–1，默认 0.7）。输出时长锁定到源音频；批量强制为 1，同段源音频做多条没有意义。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">repaint</span>
+        <h3>重绘</h3>
+        <p>波形上拖选区间，只改这一段。选区最短 0.5 秒且不得超过音频长度；掩码固定 explicit，否则等于没用上选区。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">extract</span>
+        <h3>分轨（需 base）</h3>
+        <p>一次 1–6 条音轨，共享 <code>group_id</code>；作品库里折叠成一张卡，逐条播放与下载，也能整组导出。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">lego / complete</span>
+        <h3>加层 / 续写（需 base）</h3>
+        <p>加层指定要补的那一层（贝斯 / 吉他 / 人声…12 个上游词表）；续写可指定音轨类别，不指定就让模型自己判断。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">library</span>
+        <h3>作品库</h3>
+        <p>「今天 / 更早」分组、关键字搜标题与歌词、只看已喜欢（服务端持久化）、上传音频自动分析、分轨组折叠；「更多」菜单含封面、风格与歌词、详情、导出、下载、删除。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">player</span>
+        <h3>播放器</h3>
+        <p>全 store 复用一个 audio 元素，播桥接层的 <code>/api/audio/{id}</code>（自实现 Range，可拖动跳转）；队列只放已成功的作品。三处发声源互斥，不会两路声音叠加。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">lyrics</span>
+        <h3>全屏歌词</h3>
+        <p>左侧黑胶唱片匀速旋转、暂停时停住不回弹，唱臂随播放落针 / 抬起；右侧行级滚动歌词，当前行高亮居中，点任意行跳到那一句，手动滚动暂停跟随 4 秒。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">export</span>
+        <h3>导出</h3>
+        <p>音频 / 歌曲信息 <code>.info.json</code> / 可复现参数 <code>.params.json</code> / 歌词时间轴 <code>.lrc</code> 按勾选打包成 zip；中文文件名用 RFC 5987 编码，另配 ASCII 兜底。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">settings</span>
+        <h3>设置页</h3>
+        <p>LLM 与图片模型的 Base URL / 模型 / Key / 超时，保存即生效（无需重启）；密钥只回显尾 4 位，「测试连接」测的是输入框里的当前值且不落盘。</p>
+      </div>
+      <div class="card">
+        <span class="card__tag">models</span>
+        <h3>模型状态</h3>
+        <p>下拉只有「自动 / turbo / base」三项：base 权重不在本机时置灰并写明原因；切换中显示「正在准备 base 模型…」，一闪而过也照实显示。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 四、原则 ================= -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">04</span>
+      <h2>设计原则</h2>
+      <p>取舍总要有代价，写出来才经得起回看</p>
+    </div>
+
+    <div class="principles">
+      <div class="principle">
+        <div class="principle__n">01</div>
+        <div>
+          <h3>参考而不是复刻</h3>
+          <p>参照官方界面只取版式与信息层级，实测出的间距与圆角写进设计令牌；功能只保留在本机真实生效的那些。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">02</div>
+        <div>
+          <h3>能力诚实，不做假入口</h3>
+          <p>跑不动或上游不认的字段，界面上不出现。能力判定只信上游声明的 supported_task_types，接口挂了才退回静态表。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">03</div>
+        <div>
+          <h3>进度不伪造百分比</h3>
+          <p>上游只有运行中 / 完成两态，于是用不定量动画 + 已用时 + 预期耗时说明，而不是从 0% 匀速爬到 95% 的假进度条。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">04</div>
+        <div>
+          <h3>素材与作品分离</h3>
+          <p>作品永久保存、可播放可导出；素材只作一次生成的输入，单独落盘、单独过期（7 天），不进作品库。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">05</div>
+        <div>
+          <h3>模型切换无感化，但承认物理限制</h3>
+          <p>6GB 显存只能常驻一个 DiT，切换约 9 秒：提前在后台切、串行执行、生成中不打断，而不是假装没有这 9 秒。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">06</div>
+        <div>
+          <h3>宁可没有，也不给假时间轴</h3>
+          <p>歌词对齐不稳，退化结果（全压在同一时刻、时间倒流）一律丢弃；没有 LRC 是合法结果，不是错误。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">07</div>
+        <div>
+          <h3>三处发声源互斥</h3>
+          <p>播放器、素材试听、波形试听各自持 audio 元素，用一个极简总线做「谁开始播谁先停别人」，不接管播放本身。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">08</div>
+        <div>
+          <h3>颜色与圆角只有一个来源</h3>
+          <p>tokens.css 是全站唯一设计来源，组件内禁止出现十六进制色值；缩略图占位渐变也来自令牌。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">09</div>
+        <div>
+          <h3>中文错误语义</h3>
+          <p>错误在边界处翻译成可操作的中文：连不上桥接、连不上推理后端、参数非法、文件被占用，各自给出下一步。</p>
+        </div>
+      </div>
+      <div class="principle">
+        <div class="principle__n">10</div>
+        <div>
+          <h3>渐进降级</h3>
+          <p>缺 LLM、缺 librosa、后端掉线、任务被重启打断——每一处都有明确降级路径，并且降级要「说出来」而不是静默。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 五、文档 ================= -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">05</span>
+      <h2>设计文档</h2>
+      <p>四篇正文，与本页同目录</p>
+    </div>
+
+    <div class="docs">
+      <a class="doc" href="./01-architecture.md">
+        <div class="doc__no">01</div>
+        <div class="doc__name">架构设计</div>
+        <div class="doc__desc">三层结构、为什么必须有桥接层、后端每个模块的职责与实际行数、SQLite 表结构、6GB 显存带来的模型能力边界。</div>
+        <div class="doc__path">./01-architecture.md</div>
+      </a>
+      <a class="doc" href="./02-features.md">
+        <div class="doc__no">02</div>
+        <div class="doc__name">功能设计</div>
+        <div class="doc__desc">七个创作模式的「做什么 / 上游字段 / 边界与降级」，以及作品库、播放器与全屏歌词、导出、设置页的逐项说明。</div>
+        <div class="doc__path">./02-features.md</div>
+      </a>
+      <a class="doc" href="./03-flows.md">
+        <div class="doc__no">03</div>
+        <div class="doc__name">流程设计</div>
+        <div class="doc__desc">生成全链路与 SSE 状态机、模型预热、LRC 与「换一版」、分轨折叠、上传入库、封面、导出，附超时与错误矩阵。</div>
+        <div class="doc__path">./03-flows.md</div>
+      </a>
+      <a class="doc" href="./04-design-notes.md">
+        <div class="doc__no">04</div>
+        <div class="doc__name">思路与取舍</div>
+        <div class="doc__desc">十条判断：参考而非复刻、能力诚实、进度不伪造、素材与作品分离、无感切换、LRC 命中率、发声互斥、设计令牌、中文错误、渐进降级。</div>
+        <div class="doc__path">./04-design-notes.md</div>
+      </a>
+    </div>
+  </section>
+
+  <footer>
+    <div>项目目录 <code>D:\OpenACE-Step</code> · 文档目录 <code>docs/design/</code></div>
+    <div>本页为单文件、离线可用：样式全部内联，不引用任何外部 CSS / JS / 字体 / 图片</div>
+  </footer>
+
+</div>
+</body>
+</html>
