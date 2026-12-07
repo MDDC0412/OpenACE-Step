@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from webui.config import Settings
+from webui.config import get_settings
 from webui.llm import NOT_READY, LlmError, polish
 
 router = APIRouter(prefix="/api")
@@ -19,11 +19,12 @@ class PolishRequest(BaseModel):
 
 
 @router.post("/llm/polish")
-async def polish_inspiration(request: Request, body: PolishRequest) -> dict:
+async def polish_inspiration(body: PolishRequest) -> dict:
     """把一句话灵感扩写成结构化音乐参数。
 
+    每次请求都取最新配置（``get_settings()``），页面改完 LLM 设置无需重启即生效。
+
     Args:
-        request: FastAPI 请求，``app.state.settings`` 提供运行配置。
         body: 灵感和可选目标时长。
 
     Returns:
@@ -32,7 +33,7 @@ async def polish_inspiration(request: Request, body: PolishRequest) -> dict:
     Raises:
         HTTPException: 400 文本为空；503 润色服务未配置；502 上游不可用。
     """
-    settings: Settings = request.app.state.settings
+    settings = get_settings()
     text = body.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="请先写一句灵感描述")
