@@ -59,6 +59,9 @@ function toLanguageCode(language: string | undefined): string {
   return LANGUAGE_CODES[key] ?? LANGUAGE_CODES[language.trim()] ?? ''
 }
 
+/** 一条歌要跑多久；「换一版直到有歌词时间轴」最多试几次 */
+const RETRY_LRC_ATTEMPTS = 3
+
 export function useCreateFlow() {
   const library = useLibraryStore()
   const ui = useUiStore()
@@ -339,8 +342,111 @@ export function useCreateFlow() {
     await submit(payload)
   }
 
-  /** 结果区「改参数」：回到润色预览（草稿仍在）；高级编辑模式的参数在表单里，直接回闲置态 */
-  function editParams(): void {
+  /** 等一首歌跑到终态：成功返回 Track，失败/断流返回 null */
+  function waitTrack(trackId: string, myRun: number): Promise<Track | null> {
+    return new Promise((resolve) => {
+      let settled = false
+      let unsubscribe: (() => void) | null = null
+      const settle = (track: Track | null): void => {
+        if (settled) return
+        settled = true
+        unsubscribe?.()
+        resolve(myRun === runId ? track : null)
+      }
+      unsubscribe = subscribeTrack(trackId, {
+        onDone: (track) => settle(track),
+        onError: () => settle(null),
+        onClose: () => settle(null),
+      })
+    })
+  }
+
+  /**
+   * 结果卡「换一版直到有歌词时间轴」。
+   *
+   * 为什么需要它：LRC 命中率受「这次人声有没有唱清楚」影响，实测 base 约 78%，
+   * 对齐参数怎么调都救不回来（见 docs/studio/LRC.md §4.2）。唯一有效的办法是换生成 seed 重来，
+   * 但**歌会变**，所以必须由用户主动点击，不能偷偷换。
+   */
+  async function regenerateForLrc(): Promise<void> {
+    if (busy.value) return
+    const base: GeneratePayload | null = lastPayload
+      ? { ...lastPayload }
+      : payloadFromDraft()
+    if (!base) {
+      ui.notify('没有可复用的参数，请先正常生成一次')
+      return
+    }
+    const myRun = ++runId
+    detach()
+    stage.value = 'submitting'
+    error.value = null
+    startElapsed()
+    const rejected: string[] = []
+    let lastTrack: Track | null = null
+    // 「换一版」= 替换：当前这一版（没算出时间轴）最后也应该被删掉，
+    // 否则作品库里会同时躺着两份同名作品，很难分清哪份有歌词时间轴。
+    if (result.value) rejected.push(result.value.id)
+
+    /** 把没算出时间轴的那几版删掉，避免作品库里堆一堆半成品 */
+    function dropTracks(): void {
+      for (const id of rejected) {
+        library.removeTrack(id)
+        void apiDelete(`/api/tracks/${id}`).catch(() => undefined)
+      }
+    }
+
+    try {
+      for (let attempt = 1; attempt <= RETRY_LRC_ATTEMPTS; attempt += 1) {
+        if (myRun !== runId) return
+        ui.notify(`正在换第 ${attempt}/${RETRY_LRC_ATTEMPTS} 版…`)
+        // seed 置空 → 每版都是新的随机种子（否则固定 seed 会一直得到同一首歌）
+        const created = await submitGenerate({ ...base, seed: null })
+        if (myRun !== runId) return
+        result.value = created
+        library.upsert(created)
+        stage.value = 'generating'
+        const finished = await waitTrack(created.id, myRun)
+        if (myRun !== runId) return
+        if (finished) {
+          library.upsert(finished)
+          if (finished.has_lrc) {
+            dropTracks()
+            detach()
+            result.value = finished
+            stage.value = 'done'
+            void library.refresh()
+            ui.notify(
+              attempt === 1 ? '这一版就算出了歌词时间轴' : `换到第 ${attempt} 版，已算出歌词时间轴`,
+            )
+            return
+          }
+          lastTrack = finished
+          rejected.push(finished.id)
+        } else {
+          rejected.push(created.id)
+        }
+      }
+      detach()
+      if (lastTrack) {
+        dropTracks()
+        result.value = lastTrack
+        stage.value = 'done'
+        void library.refresh()
+        ui.notify(`${RETRY_LRC_ATTEMPTS} 版都没算出歌词时间轴，已保留最后一版`)
+      } else {
+        error.value = '换一版生成失败，请稍后重试'
+        stage.value = 'failed'
+      }
+    } catch (err) {
+      if (myRun !== runId) return
+      detach()
+      error.value = err instanceof ApiError ? err.message : '换一版失败'
+      stage.value = 'failed'
+    }
+  }
+
+  /** 结果区「改参数」：回到润色预览（草稿仍在）；高级编辑模式的参数在表单里，直接回闲置态 */  function editParams(): void {
     if (mode.value !== 'inspiration') {
       reset()
       return
@@ -403,6 +509,7 @@ export function useCreateFlow() {
     repolish,
     retry,
     resubmit,
+    regenerateForLrc,
     editParams,
     cancel,
     reset,

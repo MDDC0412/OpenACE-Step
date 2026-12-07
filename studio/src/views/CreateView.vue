@@ -75,6 +75,7 @@ const {
   repolish,
   retry,
   resubmit,
+  regenerateForLrc,
   editParams,
   cancel,
 } = useCreateFlow()
@@ -299,6 +300,7 @@ function onExtractClick(): void {
           :track="result"
           @updated="onResultUpdated"
           @again="resubmit"
+          @retry-lrc="regenerateForLrc"
           @edit="editParams"
         />
       </div>
@@ -320,6 +322,7 @@ function onExtractClick(): void {
         v-else-if="mode === 'custom' && stage === 'done' && result"
         :track="result"
         @again="resubmit"
+        @retry-lrc="regenerateForLrc"
         @edit="editParams"
       />
       <div class="create__form">
@@ -342,6 +345,7 @@ function onExtractClick(): void {
         v-else-if="isEditMode && stage === 'done' && result"
         :track="result"
         @again="resubmit"
+        @retry-lrc="regenerateForLrc"
         @edit="editParams"
       />
       <div class="create__form">
@@ -364,6 +368,7 @@ function onExtractClick(): void {
         v-else-if="isStemToolMode && stage === 'done' && result"
         :track="result"
         @again="resubmit"
+        @retry-lrc="regenerateForLrc"
         @edit="editParams"
       />
       <div class="create__form">

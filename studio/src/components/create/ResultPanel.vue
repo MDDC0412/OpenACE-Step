@@ -16,7 +16,7 @@ import { formatDuration } from '@/utils/format'
 import type { Track } from '@/types'
 
 const props = defineProps<{ track: Track }>()
-const emit = defineEmits<{ again: []; edit: []; updated: [track: Track] }>()
+const emit = defineEmits<{ again: []; edit: []; retryLrc: []; updated: [track: Track] }>()
 
 const player = usePlayerStore()
 const library = useLibraryStore()
@@ -43,6 +43,13 @@ const metas = computed(() => {
 })
 
 const isCurrent = computed(() => player.isCurrent(props.track.id))
+
+/** 有歌词、但这次没算出时间轴 → 可以「换一版直到有歌词时间轴」 */
+const canRetryLrc = computed(() => {
+  if (props.track.has_lrc) return false
+  const lyrics = props.track.lyrics.trim().toLowerCase()
+  return Boolean(lyrics) && lyrics !== '[instrumental]'
+})
 
 function play(): void {
   player.playTrack(props.track, library.visibleTracks)
@@ -118,7 +125,22 @@ function onCoverUpdated(track: Track): void {
         <AppIcon name="repeat" :size="16" />
         再来一次
       </button>
+      <button
+        v-if="canRetryLrc"
+        type="button"
+        class="action action--lrc"
+        title="这次没算出歌词时间轴；换一版会换掉当前音频"
+        @click="emit('retryLrc')"
+      >
+        <AppIcon name="music" :size="16" />
+        换一版要歌词时间轴
+      </button>
     </div>
+
+    <p v-if="canRetryLrc" class="result__hint">
+      这一版没有算出可用的歌词时间轴（模型这次没把歌词唱清楚）。换一版会生成新的音频并替换掉当前这一版，
+      最多试 3 版；换到有歌词时间轴的那版就会停下。
+    </p>
   </section>
 </template>
 
@@ -133,6 +155,8 @@ function onCoverUpdated(track: Track): void {
   background: var(--bg);
 }
 .result__head { display: flex; align-items: center; gap: var(--gap-md); }
+.result__hint { color: var(--text-4); font-size: var(--fs-11); line-height: 1.6; }
+.action--lrc { color: var(--text-1); }
 .result__icon {
   display: grid;
   place-items: center;
