@@ -1,21 +1,31 @@
 <script setup lang="ts">
 /**
  * PlayerBar —— 底部播放条。
- * 左：当前曲目；中：上一首 / 播放暂停 / 下一首 + 可拖动进度；右：喜欢 / 点踩 / 分享 / 更多 / 音量 / 队列。
- * P3 已接真实音频：进度由 player store 的 timeupdate 驱动，本组件只负责交互与展示。
+ * 左：当前曲目；中：上一首 / 播放暂停 / 下一首 + 可拖动进度；右：喜欢 / 更多（作品菜单）/ 音量。
+ * 真实音频播放：进度由 player store 的 timeupdate 驱动，本组件只负责交互与展示。
  */
 
 import { computed, ref } from 'vue'
 
+import TrackMenu from '@/components/library/TrackMenu.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
-import { useUiStore } from '@/stores/ui'
 import { formatDuration } from '@/utils/format'
+import type { Track } from '@/types'
 
 const player = usePlayerStore()
 const library = useLibraryStore()
-const ui = useUiStore()
+
+/** 播放条「更多」菜单里的作品信息变更：同步列表 */
+function onTrackUpdated(track: Track): void {
+  library.upsert(track)
+}
+
+/** 播放条里删掉了当前作品：菜单已清空播放器，这里只需同步列表 */
+function onTrackDeleted(id: string): void {
+  library.removeTrack(id)
+}
 
 const hasTrack = computed(() => player.current !== null)
 const coverClass = computed(() => `cover--${player.current?.cover ?? 1}`)
@@ -162,20 +172,18 @@ function onSkip(step: 1 | -1): void {
       </div>
     </div>
 
-    <!-- 右：操作区 -->
+    <!-- 右：操作区（只放本机真实可用的操作） -->
     <div class="actions">
       <button type="button" class="action" :class="{ 'is-active': player.current?.favorite }" :aria-label="player.current?.favorite ? '取消喜欢' : '喜欢'" :aria-pressed="player.current?.favorite ?? false" :disabled="!hasTrack" @click="onToggleLike">
         <AppIcon name="thumbs-up" :size="20" />
       </button>
-      <button type="button" class="action" aria-label="点踩" :disabled="!hasTrack" @click="ui.notify('反馈已记录（mock）')">
-        <AppIcon name="thumbs-down" :size="20" />
-      </button>
-      <button type="button" class="action" aria-label="分享" :disabled="!hasTrack" @click="ui.notify('分享暂未开放')">
-        <AppIcon name="share" :size="20" />
-      </button>
-      <button type="button" class="action" aria-label="更多" :disabled="!hasTrack" @click="ui.notify('更多操作暂未开放')">
-        <AppIcon name="more" :size="20" />
-      </button>
+      <TrackMenu v-if="player.current" :track="player.current" scope="all" @updated="onTrackUpdated" @deleted="onTrackDeleted">
+        <template #trigger>
+          <button type="button" class="action" aria-label="更多" aria-haspopup="menu">
+            <AppIcon name="more" :size="20" />
+          </button>
+        </template>
+      </TrackMenu>
       <div class="volume-anchor">
         <button type="button" class="action" aria-label="音量" @click="player.toggleMute()">
           <AppIcon :name="isMuted ? 'volume-mute' : 'volume'" :size="20" />
@@ -193,9 +201,6 @@ function onSkip(step: 1 | -1): void {
           />
         </div>
       </div>
-      <button type="button" class="action" aria-label="播放队列" :disabled="!hasTrack" @click="ui.notify('播放队列暂未开放')">
-        <AppIcon name="queue" :size="20" />
-      </button>
     </div>
   </div>
 </template>
