@@ -73,7 +73,7 @@ function onAccount(): void {
     <div class="user" role="button" tabindex="0" @click="onAccount" @keydown.enter="onAccount" @keydown.space.prevent="onAccount">
       <span class="user__avatar" aria-hidden="true" />
       <span class="user__name">谢可(梦断灯残)</span>
-      <button type="button" class="user__upgrade" @click.stop="ui.notify('升级功能暂未开放')">升级</button>
+      <button type="button" class="user__upgrade" @click.stop="ui.notify('升级功能暂未开放')" @keydown.stop>升级</button>
     </div>
 
     <div class="social">

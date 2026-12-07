@@ -8,7 +8,7 @@
  * P2 全部为 mock：点「生成」只走 2 秒 loading，不提交任何请求。
  */
 
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 
 import CustomForm from '@/components/create/CustomForm.vue'
 import GenerateButton from '@/components/create/GenerateButton.vue'
@@ -27,31 +27,36 @@ const MODES: { value: CreateMode; label: string }[] = [
   { value: 'custom', label: '自定义' },
 ]
 
-// P2 用 mock 选项：默认与参考图一致显示 XL，但本机 6GB 只有 2B turbo 可用
+// P2 用 mock 选项：value 用上游模型 ID（/release_task 认的是 ID，不是展示名）。
+// 默认取「本机可用」的 2B turbo —— 参考图里是 XL，但本机 6GB 显存跑不了 4B（见 AGENT.md §2）。
 const MODELS: ModelOption[] = [
   {
-    value: 'ACE-Step v1.5 XL',
+    value: 'acestep-v15-turbo',
+    label: 'ACE-Step v1.5 Turbo',
+    available: true,
+    hint: '2B · 本机可用（默认）',
+  },
+  {
+    value: 'acestep-v15-xl',
     label: 'ACE-Step v1.5 XL',
     available: false,
     hint: '占位：本机 6GB 显存不可用',
-  },
-  {
-    value: 'ACE-Step v1.5 Turbo (2B)',
-    label: 'ACE-Step v1.5 Turbo (2B)',
-    available: true,
-    hint: '本机可用',
   },
 ]
 
 const ui = useUiStore()
 
 const mode = ref<CreateMode>('inspiration')
-const model = ref(MODELS[0]?.value ?? '')
+const model = ref(MODELS.find((option) => option.available)?.value ?? MODELS[0]?.value ?? '')
 const prompt = ref('')
 const activeAction = ref<string | null>(null)
-const busy = ref(false)
+/** loading 只属于发起它的那个页签，切页签不能互相串 */
+const busyMode = ref<CreateMode | null>(null)
 
 let timer: ReturnType<typeof setTimeout> | null = null
+
+const busy = computed(() => busyMode.value === mode.value)
+const selectedModel = computed(() => MODELS.find((option) => option.value === model.value))
 
 function setMode(value: string): void {
   mode.value = value === 'custom' ? 'custom' : 'inspiration'
@@ -63,9 +68,14 @@ function selectAction(id: string): void {
 
 function generate(): void {
   if (busy.value) return
-  busy.value = true
+  // P2 只走 mock；这一句是给 P3 留的：不可用模型不发请求
+  if (selectedModel.value && !selectedModel.value.available) {
+    ui.notify('该模型在本机不可用，请切换为 Turbo (2B)')
+    return
+  }
+  busyMode.value = mode.value
   timer = setTimeout(() => {
-    busy.value = false
+    busyMode.value = null
     timer = null
     ui.notify('已提交生成（P2 mock，未接后端）')
   }, MOCK_GENERATE_MS)
@@ -83,7 +93,7 @@ onBeforeUnmount(() => {
       <ModelSelect v-model="model" :options="MODELS" />
     </header>
 
-    <div v-if="mode === 'inspiration'" class="create__body">
+    <div v-show="mode === 'inspiration'" class="create__body">
       <div class="create__prompt">
         <PromptBox v-model="prompt" />
       </div>
@@ -91,7 +101,7 @@ onBeforeUnmount(() => {
       <QuickActions :active-id="activeAction" @select="selectAction" />
     </div>
 
-    <div v-else class="create__body create__body--custom">
+    <div v-show="mode === 'custom'" class="create__body create__body--custom">
       <div class="create__form">
         <CustomForm />
       </div>

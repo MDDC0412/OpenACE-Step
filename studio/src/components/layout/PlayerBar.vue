@@ -20,6 +20,8 @@ const ui = useUiStore()
 const hasTrack = computed(() => player.current !== null)
 const coverClass = computed(() => `cover--${player.current?.cover ?? 1}`)
 const isMuted = computed(() => player.muted || player.volume === 0)
+/** 本机账号名：作品都由本机账号生成/上传，P3 若接口带上作者字段再替换 */
+const LOCAL_ACCOUNT = '谢可(梦断灯残)'
 
 /* 进度条拖动：pointerdown 捕获指针，pointermove 按 (clientX - left) / width 求比例 */
 const barEl = ref<HTMLElement | null>(null)
@@ -35,6 +37,8 @@ function seekTo(event: PointerEvent): void {
 }
 
 function onPointerDown(event: PointerEvent): void {
+  // 只响应主键（左键/触摸），右键/中键不该触发 seek
+  if (event.button !== 0) return
   if (!hasTrack.value || !barEl.value) return
   barEl.value.setPointerCapture(event.pointerId)
   dragging.value = true
@@ -49,6 +53,24 @@ function onPointerUp(event: PointerEvent): void {
   if (!dragging.value) return
   dragging.value = false
   if (barEl.value?.hasPointerCapture(event.pointerId)) barEl.value.releasePointerCapture(event.pointerId)
+}
+
+/** 键盘 seek（ARIA slider 模式）：←/→ 5 秒，Shift 加速 10 倍，Home/End 到两端 */
+function onBarKeydown(event: KeyboardEvent): void {
+  if (!hasTrack.value) return
+  const step = event.shiftKey ? 10 : 5
+  if (event.key === 'ArrowRight') {
+    player.seek(player.position + step)
+  } else if (event.key === 'ArrowLeft') {
+    player.seek(player.position - step)
+  } else if (event.key === 'Home') {
+    player.seek(0)
+  } else if (event.key === 'End') {
+    player.seek(player.duration)
+  } else {
+    return
+  }
+  event.preventDefault()
 }
 
 function onToggleLike(): void {
@@ -68,7 +90,7 @@ function onVolumeInput(event: Event): void {
       <div v-else class="now__cover now__cover--empty"><AppIcon name="music" :size="24" /></div>
       <div class="now__meta">
         <p class="now__title ellipsis">{{ hasTrack ? player.current?.title : '未在播放' }}</p>
-        <p class="now__subtitle ellipsis">{{ hasTrack ? '谢可(梦断灯残)' : '从右侧作品库选择一首' }}</p>
+        <p class="now__subtitle ellipsis">{{ hasTrack ? LOCAL_ACCOUNT : '从右侧作品库选择一首' }}</p>
       </div>
     </div>
 
@@ -93,6 +115,7 @@ function onVolumeInput(event: Event): void {
           class="bar"
           :class="{ 'bar--dragging': dragging }"
           role="slider"
+          tabindex="0"
           aria-label="播放进度"
           :aria-valuemin="0"
           :aria-valuemax="Math.round(player.duration)"
@@ -101,6 +124,8 @@ function onVolumeInput(event: Event): void {
           @pointermove="onPointerMove"
           @pointerup="onPointerUp"
           @pointercancel="onPointerUp"
+          @lostpointercapture="onPointerUp"
+          @keydown="onBarKeydown"
         >
           <div class="bar__track"><div class="bar__fill" :style="{ width: player.progress * 100 + '%' }" /></div>
           <div v-if="hasTrack" class="bar__thumb" :style="{ left: player.progress * 100 + '%' }" />
@@ -111,7 +136,7 @@ function onVolumeInput(event: Event): void {
 
     <!-- 右：操作区 -->
     <div class="actions">
-      <button type="button" class="action" :class="{ 'is-active': player.current?.favorite }" aria-label="喜欢" :disabled="!hasTrack" @click="onToggleLike">
+      <button type="button" class="action" :class="{ 'is-active': player.current?.favorite }" :aria-label="player.current?.favorite ? '取消喜欢' : '喜欢'" :aria-pressed="player.current?.favorite ?? false" :disabled="!hasTrack" @click="onToggleLike">
         <AppIcon name="thumbs-up" :size="20" />
       </button>
       <button type="button" class="action" aria-label="点踩" :disabled="!hasTrack" @click="ui.notify('反馈已记录（mock）')">
@@ -196,7 +221,8 @@ function onVolumeInput(event: Event): void {
   opacity: 0; visibility: hidden;
   transition: opacity var(--dur) var(--ease-out), visibility var(--dur) var(--ease-out);
 }
-.volume-anchor:hover .volume { opacity: 1; visibility: visible; }
+.volume-anchor:hover .volume,
+.volume-anchor:focus-within .volume { opacity: 1; visibility: visible; }
 .volume__slider { width: 96px; height: 16px; cursor: pointer; background: transparent; appearance: none; -webkit-appearance: none; }
 .volume__slider::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-pill); background: linear-gradient(to right, var(--text-1) var(--volume-pct), var(--surface-3) var(--volume-pct)); }
 .volume__slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border-radius: var(--radius-pill); background: var(--text-1); -webkit-appearance: none; }

@@ -8,10 +8,6 @@
   background-image: linear-gradient(140deg, var(--cover-1-a), var(--cover-1-b));
 }
 
-.cover--1 {
-  background-image: linear-gradient(140deg, var(--cover-1-a), var(--cover-1-b));
-}
-
 .cover--2 {
   background-image: linear-gradient(140deg, var(--cover-2-a), var(--cover-2-b));
 }

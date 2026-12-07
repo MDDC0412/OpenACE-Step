@@ -6,6 +6,8 @@
  * 窄屏下通过媒体查询收缩按钮（只留图标 / 隐藏上传），保证 1280 不溢出。
  */
 
+import { ref } from 'vue'
+
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useLibraryStore } from '@/stores/library'
 import { useUiStore } from '@/stores/ui'
@@ -13,8 +15,17 @@ import { useUiStore } from '@/stores/ui'
 const library = useLibraryStore()
 const ui = useUiStore()
 
-/** 输入即过滤；用 :value + @input，避免 v-model 写回打断输入法 */
+/** 中文/日文输入法组词中：此时 @input 拿到的是未上屏的拼音，不能立刻过滤 */
+const composing = ref(false)
+
+/** 输入即过滤；组词期间跳过，compositionend 后再补一次 */
 function onInput(event: Event): void {
+  if (composing.value) return
+  library.setQuery((event.target as HTMLInputElement).value)
+}
+
+function onCompositionEnd(event: Event): void {
+  composing.value = false
   library.setQuery((event.target as HTMLInputElement).value)
 }
 </script>
@@ -30,6 +41,8 @@ function onInput(event: Event): void {
         aria-label="搜索作品"
         :value="library.query"
         @input="onInput"
+        @compositionstart="composing = true"
+        @compositionend="onCompositionEnd"
       />
       <button v-if="library.query" class="search__clear" type="button" aria-label="清空搜索" @click="library.setQuery('')">
         <AppIcon name="close" :size="16" />

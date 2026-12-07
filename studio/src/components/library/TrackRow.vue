@@ -3,6 +3,7 @@
  * 作品行：100×100 缩略图 + 标题/模型标签 + 描述 + 操作图标 + 右侧下载/更多。
  *
  * 整行点击 → 以作品库可见列表为队列播放；行内按钮一律 @click.stop。
+ * 整行用 role="button" + 键盘回车/空格，保证不接鼠标也能播放。
  */
 
 import AppIcon from '@/components/ui/AppIcon.vue'
@@ -12,18 +13,27 @@ import { useUiStore } from '@/stores/ui'
 import { formatDuration } from '@/utils/format'
 import type { Track } from '@/types'
 
-defineProps<{ track: Track }>()
+const props = defineProps<{ track: Track }>()
 
 const library = useLibraryStore()
 const player = usePlayerStore()
 const ui = useUiStore()
+
+function play(): void {
+  player.playTrack(props.track, library.visibleTracks)
+}
 </script>
 
 <template>
   <article
     class="track"
     :class="{ 'is-current': player.isCurrent(track.id) }"
-    @click="player.playTrack(track, library.visibleTracks)"
+    role="button"
+    tabindex="0"
+    :aria-label="`播放 ${track.title}`"
+    @click="play"
+    @keydown.enter="play"
+    @keydown.space.prevent="play"
   >
     <div class="track__thumb" :class="['cover', 'cover--' + track.cover]">
       <span class="track__duration">{{ formatDuration(track.duration) }}</span>
@@ -44,16 +54,18 @@ const ui = useUiStore()
 
       <p class="track__caption">{{ track.caption }}</p>
 
-      <div v-if="track.source !== 'uploaded'" class="track__actions">
-        <button class="track__action" :class="{ 'is-liked': track.favorite }" type="button" aria-label="喜欢" @click.stop="library.toggleFavorite(track.id)">
+      <div class="track__actions">
+        <button class="track__action" :class="{ 'is-liked': track.favorite }" type="button" :aria-label="track.favorite ? '取消喜欢' : '喜欢'" :aria-pressed="track.favorite" @click.stop="library.toggleFavorite(track.id)">
           <AppIcon name="thumbs-up" :size="20" />
         </button>
-        <button class="track__action" type="button" aria-label="不喜欢" @click.stop="ui.notify('反馈已记录（mock）')">
-          <AppIcon name="thumbs-down" :size="20" />
-        </button>
-        <button class="track__action" type="button" aria-label="分享" @click.stop="ui.notify('分享暂未开放')">
-          <AppIcon name="share" :size="20" />
-        </button>
+        <template v-if="track.source !== 'uploaded'">
+          <button class="track__action" type="button" aria-label="不喜欢" @click.stop="ui.notify('反馈已记录（mock）')">
+            <AppIcon name="thumbs-down" :size="20" />
+          </button>
+          <button class="track__action" type="button" aria-label="分享" @click.stop="ui.notify('分享暂未开放')">
+            <AppIcon name="share" :size="20" />
+          </button>
+        </template>
       </div>
     </div>
 
@@ -84,6 +96,12 @@ const ui = useUiStore()
 .track:hover,
 .track.is-current {
   background: var(--surface-hover);
+}
+
+.track:focus-visible {
+  background: var(--surface-hover);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .track__thumb {

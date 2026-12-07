@@ -8,7 +8,7 @@
  */
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { RouterView } from 'vue-router'
 
 import PlayerBar from '@/components/layout/PlayerBar.vue'
@@ -23,6 +23,12 @@ const player = usePlayerStore()
 
 // 首屏把最近一首放进播放条（暂停态），避免播放条空载
 onMounted(() => player.initialize(library.visibleTracks))
+
+// P3 起作品库是异步拉取的：数据到达后补一次（initialize 幂等，队列非空直接返回）
+watch(
+  () => library.visibleTracks.length,
+  () => player.initialize(library.visibleTracks),
+)
 </script>
 
 <template>

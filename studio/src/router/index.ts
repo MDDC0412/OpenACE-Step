@@ -21,4 +21,10 @@ const router = createRouter({
   ],
 })
 
+/** 路由标题同步到浏览器标签 */
+router.afterEach((to) => {
+  const title = (to.meta.title as string | undefined) ?? '创作'
+  document.title = `${title} · ACE Music`
+})
+
 export default router

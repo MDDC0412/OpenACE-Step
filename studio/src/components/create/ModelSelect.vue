@@ -71,7 +71,7 @@ onBeforeUnmount(() => {
 
     <Transition name="menu">
       <ul v-if="open" class="model__menu" role="listbox" aria-label="模型">
-        <li v-for="option in options" :key="option.value">
+        <li v-for="option in options" :key="option.value" role="none">
           <button
             class="model__option"
             :class="{
@@ -112,7 +112,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--gap-md);
-  width: 168px;
+  /* 参考图是 168px 胶囊（装的是短标签 "XL"）；本机可用模型名更长，放宽到 184 避免省略号 */
+  width: 184px;
   height: var(--h-seg);
   padding: 0 14px;
   border: 1px solid var(--surface-3);

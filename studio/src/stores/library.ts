@@ -63,7 +63,6 @@ export const useLibraryStore = defineStore('library', () => {
 
   /** 空状态原因：便于展示不同文案 */
   const emptyReason = computed<'empty' | 'search' | 'liked'>(() => {
-    if (!isEmpty.value) return 'empty'
     if (query.value.trim()) return 'search'
     if (filter.value === 'liked') return 'liked'
     return 'empty'

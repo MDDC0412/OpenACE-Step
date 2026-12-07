@@ -11,14 +11,3 @@ export function formatDuration(seconds: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
 }
-
-/** 把毫秒时间戳格式化成「今天 / 昨天 / M月D日」。 */
-export function formatRelativeDay(timestamp: number, now: number = Date.now()): string {
-  const target = new Date(timestamp)
-  const today = new Date(now)
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const diffDays = Math.round((startOfDay(today) - startOfDay(target)) / 86_400_000)
-  if (diffDays <= 0) return '今天'
-  if (diffDays === 1) return '昨天'
-  return `${target.getMonth() + 1}月${target.getDate()}日`
-}

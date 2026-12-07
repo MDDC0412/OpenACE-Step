@@ -9,7 +9,19 @@ import { ref } from 'vue'
 
 import AppIcon from '@/components/ui/AppIcon.vue'
 
-const KEY_SCALES = ['自动', 'C major', 'G major', 'D major', 'A major', 'F major', 'A minor', 'E minor', 'D minor', 'C minor']
+/** 调性：首项「自动」用空字符串作为值（桥接层把空串当未指定，不能把「自动」原样提交） */
+const KEY_SCALES = [
+  { value: '', label: '自动' },
+  { value: 'C major', label: 'C major' },
+  { value: 'G major', label: 'G major' },
+  { value: 'D major', label: 'D major' },
+  { value: 'A major', label: 'A major' },
+  { value: 'F major', label: 'F major' },
+  { value: 'A minor', label: 'A minor' },
+  { value: 'E minor', label: 'E minor' },
+  { value: 'D minor', label: 'D minor' },
+  { value: 'C minor', label: 'C minor' },
+]
 const TIME_SIGNATURES = ['4/4', '3/4', '6/8', '2/4']
 const BATCH_SIZES = ['1', '2']
 
@@ -18,7 +30,7 @@ const lyrics = ref('[instrumental]')
 
 const duration = ref('30')
 const bpm = ref('')
-const keyScale = ref('自动')
+const keyScale = ref('')
 const timeSignature = ref('4/4')
 const steps = ref('8')
 const shift = ref('3.0')
@@ -37,6 +49,7 @@ function randomizeSeed() {
       <textarea
         v-model="caption"
         class="textarea caption"
+        maxlength="500"
         placeholder="描述你想要的音乐：风格、乐器、情绪、场景…"
       />
       <div class="count">{{ caption.length }}/500</div>
@@ -47,6 +60,7 @@ function randomizeSeed() {
       <textarea
         v-model="lyrics"
         class="textarea lyrics"
+        maxlength="2000"
         placeholder="[instrumental] 表示纯音乐；也可以直接粘贴歌词，用 [verse] / [chorus] 分段"
       />
       <div class="count">{{ lyrics.length }}/2000</div>
@@ -72,7 +86,7 @@ function randomizeSeed() {
           <span class="field-label">调性</span>
           <div class="control select">
             <select v-model="keyScale">
-              <option v-for="k in KEY_SCALES" :key="k">{{ k }}</option>
+              <option v-for="k in KEY_SCALES" :key="k.value" :value="k.value">{{ k.label }}</option>
             </select>
             <AppIcon class="chevron" name="chevron-down" :size="14" />
           </div>

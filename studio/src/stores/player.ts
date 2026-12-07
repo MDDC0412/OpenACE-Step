@@ -49,6 +49,12 @@ export const usePlayerStore = defineStore('player', () => {
     stopTimer()
     timer = setInterval(() => {
       if (!isPlaying.value) return
+      // 时长未知（失败/刚上传的作品）时不要空转，否则每 250ms 切一首
+      if (duration.value <= 0) {
+        isPlaying.value = false
+        stopTimer()
+        return
+      }
       if (position.value >= duration.value) {
         next()
         return
@@ -70,7 +76,13 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   /** 播放指定曲目；同曲再次点击等价于播放/暂停切换 */
-  function playTrack(track: Track, list?: Track[]): void {    if (list && list.length > 0) queue.value = list
+  function playTrack(track: Track, list?: Track[]): void {
+    if (list && list.length > 0) queue.value = list
+    // 点进来的曲目未必在传入列表里（例如搜索过滤后的列表、跨筛选点击），
+    // 补进队首，避免 current 为空但 isPlaying 为真导致立刻跳歌
+    if (!queue.value.some((item) => item.id === track.id)) {
+      queue.value = [track, ...queue.value]
+    }
     if (currentId.value === track.id) {
       toggle()
       return
@@ -89,7 +101,9 @@ export const usePlayerStore = defineStore('player', () => {
       return
     }
     isPlaying.value = !isPlaying.value
+    // 暂停时把心跳也停掉，别留一个每 250ms 空转的定时器
     if (isPlaying.value) startTimer()
+    else stopTimer()
   }
 
   /** 切到下一首（到末尾回到第一首） */
