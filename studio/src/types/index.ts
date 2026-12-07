@@ -151,7 +151,7 @@ export interface ModelOption {
   /** 上游模型 ID（/release_task 认的是 ID） */
   value: string
   label: string
-  /** 本机 6GB 显存只有 2B turbo 真正可用 */
+  /** 小显存机型只有 2B turbo 真正可用（XL 权重放不下） */
   available: boolean
   hint?: string
 }
@@ -213,12 +213,21 @@ export interface AudioAsset {
   url: string
 }
 
+/** 本机显卡信息（桥接层用 nvidia-smi 探测，不初始化 CUDA） */
+export interface GpuInfo {
+  available: boolean
+  name: string | null
+  memory_gb: number | null
+  source: string
+}
+
 /** 桥接服务健康信息 */
 export interface HealthInfo {
   bridge: string
   backend_base: string
   max_duration: number
   max_batch: number
+  gpu?: GpuInfo
   backend: { status?: string; error?: string; [key: string]: unknown }
   llm: { configured: boolean; model: string | null }
 }

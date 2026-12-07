@@ -59,7 +59,7 @@ SQLite（data/library.db）+ 本地音频/封面/素材（data/）
 | 入口 | 能力 |
 |---|---|
 | **灵感** | 一句话 → 外部 LLM 扩写成风格（caption）、歌词、BPM、调性、拍号、时长（可编辑）→ 生成 |
-| **自定义** | 风格（含候选标签）、歌词（段落标签）、高级设置（语言/时长/BPM/调性/拍号/步数/seed/批量）、可选**参考音频** |
+| **自定义** | 风格（含候选标签）、歌词（段落标签）、高级设置（语言/时长/BPM/调性/拍号/步数/seed/批量）、可选**参考音频**；时长默认**按歌词自动估算**，也可勾掉「自动」手填 |
 | **翻唱** | 上传源音频 → 目标风格/歌词 → 「还原强度」→ `task_type=cover` |
 | **重绘** | 上传音频 → 波形上拖选区间 → 目标描述 → 「重绘强度」→ `task_type=repaint`（只改选中段） |
 | **分轨**（高级） | 上传整首歌 → 一次选 1–6 条音轨（人声/鼓/贝斯/吉他…）→ `task_type=extract`，结果归组 |
@@ -194,7 +194,7 @@ OpenACE-Step/
 | 项目 | 要求 |
 |---|---|
 | 系统 | Windows 10/11 |
-| GPU | NVIDIA，**≥6GB 显存**（本项目按 6GB 调优：INT8 + CPU offload） |
+| GPU | NVIDIA，**≥6GB 显存**（开发验证机型为 RTX 3060 Laptop 6GB；程序启动时读取本机真实显存，按档位自动选择量化与 offload，界面文案也显示实际显卡） |
 | 内存 | ≥16GB |
 | 磁盘 | 环境约 6GB + 模型约 14GB + ffmpeg 约 320MB |
 | 软件 | Python 3.12（由 `install_env.cmd` 建 conda 环境到 `env/`）、Node.js ≥20 |
@@ -237,7 +237,7 @@ cd studio && npm run dev
 ### 4. 健康检查
 
 ```cmd
-curl http://127.0.0.1:8187/api/health     :: bridge / backend / llm / image 四组状态
+curl http://127.0.0.1:8187/api/health     :: bridge / backend / gpu / llm / image 五组状态（gpu 为真实读取的显卡与显存）
 curl http://127.0.0.1:8187/api/models     :: 当前加载的模型与各自支持的任务类型
 ```
 
@@ -251,8 +251,8 @@ curl http://127.0.0.1:8187/api/models     :: 当前加载的模型与各自支�
 |---|---|
 | `ACESTEP_API_HOST` / `ACESTEP_API_PORT` | 推理后端地址，默认 `127.0.0.1:8001` |
 | `ACESTEP_CONFIG_PATH` | 默认加载的模型（`acestep-v15-turbo`） |
-| `ACESTEP_QUANTIZATION` | 量化方式，6GB 必须 `int8_weight_only` |
-| `ACESTEP_OFFLOAD_TO_CPU` / `ACESTEP_OFFLOAD_DIT_TO_CPU` | 显存不足时的 offload 开关（DiT offload 在本机会崩，保持 `false`） |
+| `ACESTEP_QUANTIZATION` | 量化方式；**留空 = 按本机显存档位自动**（低显存 INT8、大显存关闭），也可强制 `int8_weight_only` |
+| `ACESTEP_OFFLOAD_TO_CPU` / `ACESTEP_OFFLOAD_DIT_TO_CPU` | CPU offload；留空时 offload 按显存自动（<20GB 自动开），DiT offload 默认关（部分机器打开会崩） |
 | `ACESTEP_ON_DEMAND_MODEL_LOAD` | **必须 `true`**：让带 `model` 的请求自动切换常驻模型 |
 | `ACESTEP_INIT_LLM` / `ACESTEP_LM_BACKEND` | 内置 5Hz LM，本机 `false` / `pt`（不加载） |
 | `LLM_BASE_URL` / `LLM_MODEL` / `LLM_API_KEY` / `LLM_TIMEOUT` | 外部润色 LLM（OpenAI 兼容） |
@@ -289,7 +289,7 @@ curl http://127.0.0.1:8187/api/models     :: 当前加载的模型与各自支�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/health` | 桥接 / 后端 / LLM / 图片模型 四组状态 |
+| GET | `/api/health` | 桥接 / 后端 / 显卡（真实探测）/ LLM / 图片模型 五组状态 |
 | GET | `/api/library?limit&offset` | 作品列表（最新在前） |
 | POST | `/api/generate` | 提交生成（`task_type` 支持 text2music/cover/repaint/extract/lego/complete） |
 | GET / PATCH / DELETE | `/api/tracks/{id}` | 单曲查询 / 改元数据（含喜欢）/ 删除（音频+封面+记录） |
@@ -333,16 +333,23 @@ cover_path, error, favorite, group_id, stem_name, lrc_text, created_at, updated_
 
 ## 硬件与模型约束
 
-显存原因决定了本项目的很多取舍，写在这里避免误解：
+本项目在 **RTX 3060 Laptop 6GB** 上开发验证，但硬件参数不是写死的：
+
+- **显卡是运行时读取的**：后端用 `torch.cuda.get_device_properties` 读显存并选档位（`acestep/gpu_config.py`），
+  桥接层用 `nvidia-smi` 读型号/显存并通过 `/api/health` 的 `gpu` 字段暴露给界面；
+  界面上的「显卡 / 显存」文案跟着实际机器走，读不到时退回中性文案。
+- **量化与 offload 自动**：`.env` 不写这两项时，启动器按本机显存档位选择（低显存 INT8 + CPU offload，大显存关闭量化）。
+
+具体取舍（以小显存机型为例）：
 
 - **只能用 2B 模型**（turbo / base）。XL（4B）权重 9GB，6GB 卡放不下，所以界面上不提供。
 - **同时只能常驻一个模型**：生成/翻唱/重绘用 turbo，分轨/加层/续写用 base。
   切换通过上游 `POST /v1/init` 在**运行时**完成（约 9 秒，无需重启进程），并配合「提前预热」让用户基本感觉不到等待。
-- **必须 INT8 量化**：不量化时 2B DiT 占满显存，VAE 只能退回 CPU 解码，一首 15 秒要几分钟。
-- **内置 5Hz LM 关闭**：6GB 装不下它。因此 `thinking / sample_mode / use_format` 等依赖 LM 的路径不可用；
+- **低显存必须 INT8 量化**：不量化时 2B DiT 占满显存，VAE 只能退回 CPU 解码，一首 15 秒要几分钟。
+- **内置 5Hz LM 默认关闭**：小显存装不下它。因此 `thinking / sample_mode / use_format` 等依赖 LM 的路径不可用；
   BPM/调性等元数据来自用户或外部 LLM；上传音频的 BPM/调性由 librosa 在 CPU 上分析。
 - **批量实际为 1**：即使请求 2，上游也会按本机档位钳制。
-- **单次时长上限约 8 分钟**（界面滑块 10–480 秒）。
+- **单次时长上限约 8 分钟**（界面 10–480 秒；自定义模式默认按歌词行数自动估算时长，可改手动）。
 
 ---
 
@@ -352,7 +359,7 @@ cover_path, error, favorite, group_id, stem_name, lrc_text, created_at, updated_
 
 ```cmd
 env\python.exe -m unittest discover -s webui -p "*_test.py"
-:: 期望：Ran 127 tests ... OK
+:: 期望：Ran 133 tests ... OK
 ```
 
 覆盖：LLM 润色、设置读写与脱敏、封面、上传分析、素材与任务能力校验、模型切换、

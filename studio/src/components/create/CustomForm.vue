@@ -2,15 +2,16 @@
 /**
  * CustomForm —— 「自定义」创作模式的参数表单。
  * 结构对齐官方 ACE Music 的 Custom：风格 / 歌词 / 高级设置。
- * 只保留本机 ACE-Step 1.5（turbo 2B、6GB 显存）真正生效的字段：负向风格与 Thinking 依赖内置
+ * 只保留本机 ACE-Step 1.5（turbo 2B、小显存）真正生效的字段：负向风格与 Thinking 依赖内置
  * 5Hz LM，shift 只对 base 模型生效，都不放控件。状态留在组件内部（父级 v-show 切页签不丢），
  * 提交参数经 `defineExpose({ payload })` 暴露给 CreateView。
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 
 import StyleTagPicker from '@/components/create/StyleTagPicker.vue'
 import SourceAudioPicker from '@/components/create/SourceAudioPicker.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
+import { useSystemStore } from '@/stores/system'
 import type { AudioAsset, GeneratePayload } from '@/types'
 
 /** 首项空字符串 = 自动（桥接层把空串当「未指定」，不能把「自动」原样提交） */
@@ -27,6 +28,8 @@ const referenceAudio = ref<AudioAsset | null>(null)
 const lyricsEl = ref<HTMLTextAreaElement | null>(null)
 const advancedOpen = ref(false)
 const vocalLanguage = ref('')
+/** 时长默认「自动」：按歌词行数估算；取消勾选后可手填 */
+const durationAuto = ref(true)
 const duration = ref('30')
 const bpm = ref('')
 const keyScale = ref('')
@@ -34,6 +37,35 @@ const timeSignature = ref('')
 const steps = ref('8')
 const seed = ref('')
 const batch = ref('1')
+
+const system = useSystemStore()
+onMounted(() => void system.ensure())
+
+/**
+ * 「自动时长」估算：按歌词行数推一个合理长度。
+ * - 每句唱词约 3.5 秒，前后奏约 10 秒；
+ * - 出现 [instrumental] 段落额外多留 10 秒；
+ * - 纯器乐（只有 [instrumental]）给 30 秒；
+ * - 夹在 15–300 秒、取整到 5 秒，避免出现 63 秒这种怪数。
+ * 这是**估算**而非模型决定：界面会写明「按歌词估算」，用户随时可改手动。
+ */
+const durationEstimate = computed(() => {
+  const text = lyrics.value.trim()
+  if (!text || text.toLowerCase() === '[instrumental]') return 30
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const sung = lines.filter((line) => !/^\[[^\]]*\]$/.test(line)).length
+  const instrumental = lines.filter((line) => /^\[instrumental\]$/i.test(line)).length
+  const seconds = 10 + sung * 3.5 + instrumental * 10
+  return Math.max(15, Math.min(300, Math.round(seconds / 5) * 5))
+})
+
+/** 手动模式下的数字输入（type=number 的 value 是字符串，这里照原样存） */
+function onDurationInput(event: Event): void {
+  duration.value = (event.target as HTMLInputElement).value
+}
 
 function randomizeSeed(): void {
   seed.value = String(Math.floor(Math.random() * 1e9))
@@ -81,7 +113,9 @@ const payload = computed<GeneratePayload>(() => ({
   lyrics: lyrics.value,
   mode: 'custom',
   vocal_language: vocalLanguage.value,
-  duration: parseNumber(duration.value, 10, 480) ?? 30,
+  duration: durationAuto.value
+    ? durationEstimate.value
+    : (parseNumber(duration.value, 10, 480) ?? durationEstimate.value),
   bpm: parseNumber(bpm.value, 30, 300),
   key_scale: keyScale.value,
   time_signature: timeSignature.value,
@@ -143,7 +177,27 @@ defineExpose({ payload })
         </div>
         <div class="field">
           <span class="field-label">时长（秒）</span>
-          <div class="control"><input v-model="duration" type="number" min="10" max="480" step="1" /><span class="suffix">10–480</span></div>
+          <div class="control">
+            <input
+              class="duration-input"
+              type="number"
+              min="10"
+              max="480"
+              step="1"
+              :value="durationAuto ? String(durationEstimate) : duration"
+              :disabled="durationAuto"
+              :placeholder="`自动约 ${durationEstimate} 秒`"
+              @input="onDurationInput"
+            />
+            <label class="auto-toggle" title="按歌词行数估算时长；取消勾选后可手填">
+              <input v-model="durationAuto" type="checkbox" />
+              <span>自动</span>
+            </label>
+            <span class="suffix">10–480</span>
+          </div>
+          <p class="hint">
+            {{ durationAuto ? `按歌词估算约 ${durationEstimate} 秒（每句约 3.5 秒 + 前后奏）` : '手动指定；勾选「自动」恢复按歌词估算' }}
+          </p>
         </div>
         <div class="field">
           <span class="field-label">BPM</span>
@@ -174,11 +228,11 @@ defineExpose({ payload })
           <div class="control select"><select v-model="batch"><option value="1">1</option><option value="2">2</option></select>
             <AppIcon class="chevron" name="chevron-down" :size="14" />
           </div>
-          <p class="hint">本机 6GB 实际只能跑 1 首</p>
+          <p class="hint">{{ system.gpu?.memory_gb ? `${system.vramLabel}下实际只能跑 1 首` : '当前显存下实际只能跑 1 首' }}</p>
         </div>
       </div>
 
-      <p class="footnote">负向风格 / Thinking 需要内置 5Hz LM，本机 6GB 显存已关闭该模型，因此这里不提供；留空（自动）的项由后端取默认值。</p>
+      <p class="footnote">负向风格 / Thinking 需要内置 5Hz LM，本机未启用该模型（{{ system.gpuLabel }}），因此这里不提供；留空（自动）的项由后端取默认值。</p>
     </section>
   </div>
 </template>
@@ -216,6 +270,11 @@ defineExpose({ payload })
 .select option { background: var(--surface-2); color: var(--text-1); }
 .chevron { position: absolute; top: 50%; right: 14px; color: var(--text-3); pointer-events: none; transform: translateY(-50%); }
 .suffix { flex: none; margin-left: 8px; color: var(--text-4); font-size: var(--fs-12); white-space: nowrap; }
+
+/* 自动时长：输入框禁用时仍显示估算值，勾选框切回手动 */
+.duration-input:disabled { color: var(--text-3); -webkit-text-fill-color: var(--text-3); opacity: 1; }
+.auto-toggle { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--text-3); font-size: var(--fs-12); cursor: pointer; }
+.auto-toggle input { width: 13px; height: 13px; accent-color: var(--accent); cursor: pointer; }
 .random-btn { flex: none; margin-left: 8px; color: var(--text-3); font-size: var(--fs-11); }
 .random-btn:hover { color: var(--text-1); }
 .footnote { margin-top: 14px; color: var(--text-4); font-size: var(--fs-11); line-height: 1.6; }
