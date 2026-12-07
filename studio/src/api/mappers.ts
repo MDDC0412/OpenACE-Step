@@ -14,6 +14,8 @@ export interface RawTrack {
   status: TrackStatus
   mode?: string | null
   task_type?: string | null
+  /** 上传接口会给文件名派生的标题；其它来源没有，由前端从歌词/描述派生 */
+  title?: string | null
   caption?: string | null
   lyrics?: string | null
   bpm?: number | null
@@ -58,6 +60,9 @@ function firstLyricLine(lyrics: string): string {
 
 /** 派生短标题 */
 function deriveTitle(raw: RawTrack): string {
+  // 上传接口会显式给标题（文件名），优先用它
+  const explicit = (raw.title ?? '').trim()
+  if (explicit) return explicit.length > MAX_TITLE ? `${explicit.slice(0, MAX_TITLE)}…` : explicit
   const lyricLine = firstLyricLine(raw.lyrics ?? '')
   const source = lyricLine || (raw.caption ?? '').trim()
   if (!source) {

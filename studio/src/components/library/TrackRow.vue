@@ -103,7 +103,7 @@ function download(): void {
           type="button"
           :aria-label="track.favorite ? '取消喜欢' : '喜欢'"
           :aria-pressed="track.favorite"
-          @click.stop="library.toggleFavorite(track.id)"
+          @click.stop="void library.toggleFavorite(track.id)"
         >
           <AppIcon name="thumbs-up" :size="20" />
         </button>

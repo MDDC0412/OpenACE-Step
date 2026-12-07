@@ -14,6 +14,7 @@ export interface TrackPatch {
   key_scale?: string
   time_signature?: string
   duration?: number | null
+  favorite?: boolean
 }
 
 /** 拉取作品库（最新在前） */

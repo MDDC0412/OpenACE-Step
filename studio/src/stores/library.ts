@@ -9,7 +9,8 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 import { ApiError } from '@/api/client'
-import { fetchLibrary } from '@/api/library'
+import { fetchLibrary, updateTrack } from '@/api/library'
+import { useUiStore } from '@/stores/ui'
 import type { LibraryFilter, Track, TrackGroup } from '@/types'
 
 const isSameDay = (a: number, b: number): boolean => {
@@ -105,14 +106,29 @@ export const useLibraryStore = defineStore('library', () => {
   /** 插入或替换一条作品（生成中/完成后即时反映到列表） */
   function upsert(track: Track): void {
     const index = tracks.value.findIndex((item) => item.id === track.id)
-    if (index >= 0) tracks.value.splice(index, 1, track)
-    else tracks.value.unshift(track)
+    if (index >= 0) {
+      // 用新数组替换，让「监听 tracks 引用」的地方（播放队列同步）能感知到变化
+      const next = tracks.value.slice()
+      next[index] = track
+      tracks.value = next
+    } else {
+      tracks.value = [track, ...tracks.value]
+    }
   }
 
-  /** 切换喜欢（本地态；P4 接服务端 PATCH） */
-  function toggleFavorite(id: string): void {
+  /** 切换喜欢（服务端持久化；乐观更新，失败回滚） */
+  async function toggleFavorite(id: string): Promise<void> {
     const target = tracks.value.find((track) => track.id === id)
-    if (target) target.favorite = !target.favorite
+    if (!target) return
+    const next = !target.favorite
+    const ui = useUiStore()
+    upsert({ ...target, favorite: next })
+    try {
+      upsert(await updateTrack(id, { favorite: next }))
+    } catch (error) {
+      upsert({ ...target, favorite: !next })
+      ui.notify(error instanceof ApiError ? error.message : '喜欢状态保存失败')
+    }
   }
 
   /** 从列表移除（P4 接 DELETE /api/tracks/{id}） */

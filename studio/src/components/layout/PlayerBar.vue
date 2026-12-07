@@ -95,7 +95,7 @@ function onBarKeydown(event: KeyboardEvent): void {
 }
 
 function onToggleLike(): void {
-  if (player.current) library.toggleFavorite(player.current.id)
+  if (player.current) void library.toggleFavorite(player.current.id)
 }
 
 function onVolumeInput(event: Event): void {

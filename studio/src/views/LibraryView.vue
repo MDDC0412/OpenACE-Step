@@ -2,38 +2,88 @@
 /**
  * 作品库视图（右栏）。
  *
- * 组成：头部（标题 + 正在生成提示）→ 搜索行 → 「今天 / 更早」分组列表 / 空状态。
- * 数据由 library store 从桥接层 `GET /api/library` 拉取，本组件只做编排与版式。
+ * 组成：头部（标题 + 正在生成提示 + 上传音频 + 设置）→ 搜索行 → 「今天 / 更早」分组列表 / 空状态。
+ * 数据由 library store 从桥接层 `GET /api/library` 拉取；上传走 `POST /api/upload`（后端自动分析 BPM/调性）。
  */
 
+import { ref } from 'vue'
+
+import { uploadAudio } from '@/api/upload'
 import EmptyState from '@/components/library/EmptyState.vue'
 import SearchBar from '@/components/library/SearchBar.vue'
 import TrackRow from '@/components/library/TrackRow.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useLibraryStore } from '@/stores/library'
 import { useSettingsStore } from '@/stores/settings'
+import { useUiStore } from '@/stores/ui'
 
 const library = useLibraryStore()
 const settings = useSettingsStore()
+const ui = useUiStore()
+
+const audioInput = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+
+function pickAudio(): void {
+  if (!uploading.value) audioInput.value?.click()
+}
+
+/** 选中文件后上传：后端落盘 + 分析 BPM/调性，成功后直接插入列表 */
+async function onAudioPicked(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  uploading.value = true
+  try {
+    const track = await uploadAudio(file)
+    library.upsert(track)
+    ui.notify(`已上传：${track.title}`)
+  } catch (error) {
+    ui.notify(error instanceof Error && error.message ? error.message : '上传失败')
+  } finally {
+    uploading.value = false
+  }
+}
 </script>
 
 <template>
   <section class="library" aria-label="作品库">
     <header class="library__head">
       <h1 class="library__title">作品库</h1>
-      <span v-if="library.runningCount > 0" class="library__running">
-        <span class="library__dot" aria-hidden="true" />
-        {{ library.runningCount }} 首生成中
-      </span>
-      <button
-        class="library__settings"
-        type="button"
-        aria-label="设置（LLM / 图片模型）"
-        title="设置"
-        @click="settings.openDialog()"
-      >
-        <AppIcon name="settings" :size="18" />
-      </button>
+      <div class="library__actions">
+        <span v-if="library.runningCount > 0" class="library__running">
+          <span class="library__dot" aria-hidden="true" />
+          {{ library.runningCount }} 首生成中
+        </span>
+        <button
+          class="library__upload"
+          type="button"
+          :disabled="uploading"
+          aria-label="上传音频"
+          @click="pickAudio"
+        >
+          <span v-if="uploading" class="library__spinner" aria-hidden="true" />
+          <AppIcon v-else name="upload" :size="16" />
+          <span>{{ uploading ? '上传中…' : '上传音频' }}</span>
+        </button>
+        <button
+          class="library__settings"
+          type="button"
+          aria-label="设置（LLM / 图片模型）"
+          title="设置"
+          @click="settings.openDialog()"
+        >
+          <AppIcon name="settings" :size="18" />
+        </button>
+      </div>
+      <input
+        ref="audioInput"
+        class="library__file"
+        type="file"
+        accept="audio/mpeg,audio/mp3,audio/flac,audio/wav,audio/mp4,audio/aac,audio/ogg,audio/opus,.mp3,.flac,.wav,.m4a,.aac,.ogg,.opus"
+        @change="onAudioPicked"
+      />
     </header>
 
     <SearchBar class="library__search" />
@@ -96,6 +146,14 @@ const settings = useSettingsStore()
   white-space: nowrap;
 }
 
+/* 头部右侧：生成中提示 + 上传 + 设置 */
+.library__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-md);
+  flex: none;
+}
+
 .library__upload {
   flex: none;
   height: var(--h-pill);
@@ -110,8 +168,32 @@ const settings = useSettingsStore()
   transition: background var(--dur) var(--ease-out);
 }
 
-.library__upload:hover {
+.library__upload:hover:not(:disabled) {
   background: var(--surface-2-hover);
+}
+
+.library__upload:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.library__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--surface-4);
+  border-top-color: var(--text-1);
+  border-radius: var(--radius-pill);
+  animation: library-spin 0.8s linear infinite;
+}
+
+@keyframes library-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.library__file {
+  display: none;
 }
 
 /* 设置入口 */
