@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -62,7 +63,8 @@ def _checked_value(field: str, value: Any) -> Any:
             raise HTTPException(status_code=400, detail=f"{field} 必须以 http:// 或 https:// 开头")
         return text.rstrip("/")
     if field in MODEL_FIELDS and not text:
-        raise HTTPException(status_code=400, detail=f"{field} 不能为空")
+        # 空模型 = 清空该服务配置（页面把输入框删空就是这个意图），不要报 400
+        return ""
     if field == "image_path":
         if not text.startswith("/"):
             raise HTTPException(status_code=400, detail="image_path 必须以 / 开头")
@@ -118,9 +120,21 @@ async def update_settings(body: dict[str, Any]) -> dict:
 
 
 @router.post("/settings/test")
-async def test_connections() -> dict:
-    """用当前配置探测 LLM 与图片服务，返回 ``{"llm": {...}, "image": {...}}``。"""
+async def test_connections(body: dict[str, Any] | None = None) -> dict:
+    """探测 LLM 与图片服务，返回 ``{"llm": {...}, "image": {...}}``。
+
+    body 可选：页面上的「测试连接」会把**当前输入框里的值**传进来，
+    这样用户改完还没保存也能先测通不通（不落盘）。
+    Raises:
+        HTTPException: 400 override 字段非法。
+    """
     settings = config.get_settings()
+    override = _build_patch(body or {})
+    if override:
+        try:
+            settings = replace(settings, **override)
+        except TypeError as exc:  # pragma: no cover - _build_patch 已过滤字段
+            raise HTTPException(status_code=400, detail="测试参数不合法") from exc
     llm, image = await asyncio.gather(
         _probe(settings.llm_base_url, settings.llm_api_key, "润色服务"),
         _probe(settings.image_base_url, settings.image_api_key, "图片服务"),

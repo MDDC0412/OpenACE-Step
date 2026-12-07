@@ -58,9 +58,9 @@ export function saveSettings(patch: SettingsPatch): Promise<SettingsView> {
   return apiPut<SettingsView>('/api/settings', patch)
 }
 
-/** 探测两个服务连通性 */
-export function testConnections(): Promise<TestResult> {
-  return apiPost<TestResult>('/api/settings/test', {})
+/** 探测两个服务连通性；传 override 时按「当前表单值」探测（不落盘） */
+export function testConnections(override?: SettingsPatch): Promise<TestResult> {
+  return apiPost<TestResult>('/api/settings/test', override ?? {})
 }
 
 /** 供其它模块判断是否需要提示用户去配置 */

@@ -184,7 +184,8 @@ async function confirmDelete(): Promise<void> {
   busy.value = 'delete'
   try {
     await deleteTrack(props.track.id)
-    if (player.isCurrent(props.track.id)) player.clearTrack()
+    // 删的是当前曲目就清空播放器；只是队列里的其它作品则从队列剔除（否则「下一首」会加载到已删音频）
+    player.removeFromQueue(props.track.id)
     confirmOpen.value = false
     emit('deleted', props.track.id)
     ui.notify('作品已删除')

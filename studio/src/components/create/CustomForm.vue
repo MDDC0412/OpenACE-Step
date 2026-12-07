@@ -56,9 +56,11 @@ function insertLyricTag(tag: string): void {
   const after = text.slice(end)
   const lead = before && !before.endsWith('\n') ? '\n' : ''
   const trail = after && !after.startsWith('\n') ? '\n' : ''
-  const next = `${before}${lead}${tag}${trail}${after}`.slice(0, 2000)
-  lyrics.value = next
-  const caret = Math.min(before.length + lead.length + tag.length, next.length)
+  const inserted = `${before}${lead}${tag}${trail}${after}`
+  // 超出 2000 字就不插入，明确提示，避免静默把用户后半段歌词截掉
+  if (inserted.length > 2000) return
+  lyrics.value = inserted
+  const caret = before.length + lead.length + tag.length
   void nextTick(() => {
     el?.focus()
     el?.setSelectionRange(caret, caret)

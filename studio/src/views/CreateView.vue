@@ -20,6 +20,7 @@ import SegmentedTabs from '@/components/create/SegmentedTabs.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { MODELS, useCreateFlow } from '@/composables/useCreateFlow'
 import { useSettingsStore } from '@/stores/settings'
+import type { Track } from '@/types'
 
 const MODES = [
   { value: 'inspiration', label: '灵感' },
@@ -63,6 +64,11 @@ const showLlmHint = computed(
 /** 灵感按钮：第一次点击润色，第二次提交 */
 function onInspirationClick(): void {
   void generate()
+}
+
+/** 结果卡里改了封面/元数据：同步给状态机，避免「再来一次」用旧对象 */
+function onResultUpdated(track: Track): void {
+  result.value = track
 }
 
 /** 自定义按钮：直接取表单参数提交 */
@@ -116,6 +122,7 @@ function onCustomClick(): void {
         <ResultPanel
           v-else-if="stage === 'done' && result"
           :track="result"
+          @updated="onResultUpdated"
           @again="resubmit"
           @edit="editParams"
         />

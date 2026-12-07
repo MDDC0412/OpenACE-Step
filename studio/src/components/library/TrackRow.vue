@@ -62,8 +62,8 @@ function download(): void {
     tabindex="0"
     :aria-label="`播放 ${track.title}`"
     @click="play"
-    @keydown.enter="play"
-    @keydown.space.prevent="play"
+    @keydown.enter.self="play"
+    @keydown.space.self.prevent="play"
   >
     <div class="track__thumb" :class="['cover', 'cover--' + track.cover]">
       <img
@@ -97,17 +97,16 @@ function download(): void {
       <p class="track__caption">{{ track.caption }}</p>
 
       <div v-if="track.status === 'succeeded'" class="track__actions">
-        <button class="track__action" :class="{ 'is-liked': track.favorite }" type="button" :aria-label="track.favorite ? '取消喜欢' : '喜欢'" :aria-pressed="track.favorite" @click.stop="library.toggleFavorite(track.id)">
+        <button
+          class="track__action"
+          :class="{ 'is-liked': track.favorite }"
+          type="button"
+          :aria-label="track.favorite ? '取消喜欢' : '喜欢'"
+          :aria-pressed="track.favorite"
+          @click.stop="library.toggleFavorite(track.id)"
+        >
           <AppIcon name="thumbs-up" :size="20" />
         </button>
-        <template v-if="track.source !== 'upload'">
-          <button class="track__action" type="button" aria-label="不喜欢" @click.stop="ui.notify('反馈已记录（mock）')">
-            <AppIcon name="thumbs-down" :size="20" />
-          </button>
-          <button class="track__action" type="button" aria-label="分享" @click.stop="ui.notify('分享暂未开放')">
-            <AppIcon name="share" :size="20" />
-          </button>
-        </template>
       </div>
     </div>
 

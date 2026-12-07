@@ -65,12 +65,13 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
-  async function runTest(): Promise<void> {
+  /** 测试连接；传 patch 时按页面上「当前输入值」测（不保存） */
+  async function runTest(patch?: SettingsPatch): Promise<void> {
     testing.value = true
     testResult.value = null
     error.value = null
     try {
-      testResult.value = await testConnections()
+      testResult.value = await testConnections(patch)
     } catch (err) {
       error.value = err instanceof ApiError ? err.message : '测试失败'
     } finally {

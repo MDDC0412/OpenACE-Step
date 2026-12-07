@@ -223,20 +223,31 @@ export const usePlayerStore = defineStore('player', () => {
   /**
    * 用作品库里的最新对象刷新队列（保持当前曲目与播放进度）。
    * 生成完成后 Track 会被整体替换（例如 audio_url 由 null 变为真实地址），
-   * 队列里的旧对象必须同步，否则播放条拿到的还是「没有音频」的那一条。
+   * 队列里的旧对象必须同步；已被删除的作品也要从队列里剔除，避免「下一首」加载到 404。
    */
   function syncQueue(list: Track[]): void {
     if (queue.value.length === 0 || list.length === 0) return
     const byId = new Map(list.map((item) => [item.id, item]))
-    queue.value = queue.value.map((item) => byId.get(item.id) ?? item)
+    queue.value = queue.value
+      .filter((item) => byId.has(item.id))
+      .map((item) => byId.get(item.id) ?? item)
     const currentTrack = queue.value.find((item) => item.id === currentId.value)
     if (currentTrack && duration.value === 0) duration.value = currentTrack.duration
+  }
+
+  /** 从播放队列移除某作品；若是当前曲目就连播放器一起清空 */
+  function removeFromQueue(id: string): void {
+    if (currentId.value === id) {
+      clearTrack()
+      return
+    }
+    queue.value = queue.value.filter((item) => item.id !== id)
   }
 
   return {
     queue, currentId, isPlaying, position, duration, volume, muted, lastError,
     current, progress, currentIndex, hasQueue, volumePercent,
     initialize, playTrack, toggle, next, prev, seek, setVolume, toggleMute,
-    isCurrent, clearError, syncQueue, clearTrack,
+    isCurrent, clearError, syncQueue, clearTrack, removeFromQueue,
   }
 })

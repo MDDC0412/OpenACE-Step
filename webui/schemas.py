@@ -63,8 +63,10 @@ class GenerateRequest(BaseModel):
             payload["time_signature"] = self.time_signature
         if self.model:
             payload["model"] = self.model
-        if self.vocal_language:
-            payload["vocal_language"] = self.vocal_language.strip().lower()
+        # 只有非空白才上送：空白串应当走上游默认值，而不是写成空的语言代码
+        language = self.vocal_language.strip().lower()
+        if language:
+            payload["vocal_language"] = language
         if self.seed is not None:
             payload["use_random_seed"] = False
             payload["seed"] = self.seed

@@ -11,6 +11,7 @@ import binascii
 import logging
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -108,7 +109,24 @@ def decode_base64_image(data: str) -> bytes:
 
 
 async def _download_image(url: str) -> bytes:
-    """用临时 client 下载模型返回的图片 URL（不带本机后端 Key）。"""
+    """用临时 client 下载模型返回的图片 URL（不带本机后端 Key）。
+
+    只允许 http/https，且拒绝回环/内网地址——设置页里的服务地址是用户可改的，
+    不能让桥接层被诱导去访问本机或内网（SSRF 防护）。
+    """
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise CoverError("图片模型返回的下载地址不合法")
+    host = parts.hostname.lower()
+    if host in {"localhost", "127.0.0.1", "::1"} or host.startswith(("127.", "10.", "192.168.", "169.254.")):
+        raise CoverError("图片模型返回的是内网地址，已拒绝下载")
+    if host.startswith("172."):
+        try:
+            second = int(host.split(".")[1])
+        except (IndexError, ValueError):
+            second = 0
+        if 16 <= second <= 31:
+            raise CoverError("图片模型返回的是内网地址，已拒绝下载")
     try:
         async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
             response = await client.get(url)

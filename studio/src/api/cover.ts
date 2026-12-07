@@ -17,7 +17,8 @@ const ALLOWED_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp
 /** 上限 8MB（base64 后会膨胀 ~33%，仍在桥接层可接受范围内） */
 const MAX_BYTES = 8 * 1024 * 1024
 /** 生成封面要等图片模型，实测可能 10–120s，给足 3 分钟 */
-const GENERATE_TIMEOUT_MS = 180_000
+/** 生成可能很慢：后端 image_timeout 可配到 600s，这里留足余量 */
+const GENERATE_TIMEOUT_MS = 600_000
 
 /** File → 裸 base64（去掉 `data:image/png;base64,` 前缀，mime 单独传） */
 function fileToBase64(file: File): Promise<string> {

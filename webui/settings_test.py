@@ -182,12 +182,17 @@ class TestPatchValidation(unittest.TestCase):
     """PUT 的字段校验与补丁整理（不联网）。"""
 
     def test_rejects_invalid_values(self) -> None:
-        """非法 URL scheme、越界超时、空模型、非字符串 key 都返回 400。"""
+        """非法 URL scheme、越界超时、非法请求路径、非字符串 key 都返回 400。"""
         bad = [("llm_base_url", "ftp://x"), ("llm_timeout", 1), ("image_timeout", 601),
-               ("image_path", "images"), ("llm_model", "  "), ("llm_api_key", 5)]
+               ("image_path", "images"), ("llm_api_key", 5)]
         for field, value in bad:
             with self.assertRaises(HTTPException, msg=field):
                 _checked_value(field, value)
+
+    def test_empty_model_clears_instead_of_error(self) -> None:
+        """模型名留空 = 清空该服务配置（页面删空输入框就是这个意图），不应报错。"""
+        self.assertEqual(_checked_value("llm_model", "  "), "")
+        self.assertEqual(_checked_value("image_model", ""), "")
 
     def test_normalizes_and_builds_patch(self) -> None:
         """URL 去尾斜杠、key 可清空、None 跳过、嵌套分组映射成扁平字段。"""

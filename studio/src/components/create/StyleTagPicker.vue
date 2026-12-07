@@ -21,10 +21,10 @@ const GROUPS: TagGroup[] = [
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
-/** 关键词匹配：前后不能紧贴字母/数字，避免 piano 命中 pianoforte */
+/** 关键词匹配：前后不能紧贴字母/数字/连字符，避免 piano 命中 pianoforte、pop 命中 synth-pop */
 function keywordPattern(keyword: string, flags = 'i'): RegExp {
   const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(^|[^a-z0-9])${escaped}(?![a-z0-9])`, flags)
+  return new RegExp(`(^|[^a-z0-9-])${escaped}(?![a-z0-9-])`, flags)
 }
 
 function isActive(keyword: string): boolean {

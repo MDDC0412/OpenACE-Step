@@ -65,22 +65,58 @@ function keyPatch(value: string): string | null {
   return value.trim() === '' ? null : value.trim()
 }
 
-async function submit(): Promise<void> {
-  const ok = await settings.save({
+/**
+ * 只提交**改动过**的字段。
+ * 这样「未配置图片模型」时不会把空的 model 发过去（后端会校验非空而 400），
+ * 也避免把用户没动的值覆盖掉。
+ */
+function diffOf(form: LlmForm, current: { base_url: string; model: string; timeout: number }) {
+  const patch: Record<string, string | number> = {}
+  if (form.base_url.trim() !== current.base_url) patch.base_url = form.base_url.trim()
+  if (form.model.trim() !== current.model) patch.model = form.model.trim()
+  if (Number(form.timeout) !== current.timeout) patch.timeout = Number(form.timeout)
+  return patch
+}
+
+/** 当前表单值（供「测试连接」按输入内容实测，而不是测已保存的旧配置） */
+function formSnapshot() {
+  // 密钥输入框留空 = 沿用已保存的 key，传 null 让后端保留（不能传空串，那会被当成清空）
+  const llmKey = llm.value.api_key.trim() || null
+  const imageKey = image.value.api_key.trim() || null
+  return {
     llm: {
       base_url: llm.value.base_url.trim(),
       model: llm.value.model.trim(),
       timeout: Number(llm.value.timeout) || 60,
-      api_key: keyPatch(llm.value.api_key),
+      api_key: llmKey,
     },
     image: {
       base_url: image.value.base_url.trim(),
       model: image.value.model.trim(),
       path: image.value.path.trim() || '/images/generations',
       timeout: Number(image.value.timeout) || 180,
-      api_key: keyPatch(image.value.api_key),
+      api_key: imageKey,
     },
-  })
+  }
+}
+
+async function submit(): Promise<void> {
+  const view = settings.view
+  if (!view) return
+  const llmPatch = diffOf(llm.value, view.llm)
+  const imagePatch = diffOf(image.value, view.image)
+  if (image.value.path.trim() !== view.image.path) imagePatch.path = image.value.path.trim()
+  const llmKey = keyPatch(llm.value.api_key)
+  const imageKey = keyPatch(image.value.api_key)
+  if (llmKey !== null) llmPatch.api_key = llmKey
+  if (imageKey !== null) imagePatch.api_key = imageKey
+
+  if (Object.keys(llmPatch).length === 0 && Object.keys(imagePatch).length === 0) {
+    ui.notify('没有需要保存的修改')
+    close()
+    return
+  }
+  const ok = await settings.save({ llm: llmPatch, image: imagePatch })
   if (ok) {
     llm.value.api_key = ''
     image.value.api_key = ''
@@ -169,7 +205,7 @@ async function submit(): Promise<void> {
         </div>
 
         <footer class="dialog__foot">
-          <button type="button" class="btn" :disabled="settings.testing" @click="settings.runTest()">
+          <button type="button" class="btn" :disabled="settings.testing" @click="settings.runTest(formSnapshot())">
             {{ settings.testing ? '测试中…' : '测试连接' }}
           </button>
           <button type="button" class="btn btn--primary" :disabled="settings.saving" @click="submit">
