@@ -11,11 +11,13 @@ import TrackMenu from '@/components/library/TrackMenu.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
+import { useUiStore } from '@/stores/ui'
 import { formatDuration } from '@/utils/format'
 import type { Track } from '@/types'
 
 const player = usePlayerStore()
 const library = useLibraryStore()
+const ui = useUiStore()
 
 /** 播放条「更多」菜单里的作品信息变更：同步列表 */
 function onTrackUpdated(track: Track): void {
@@ -123,9 +125,17 @@ function onSkip(step: 1 | -1): void {
 
 <template>
   <div class="player">
-    <!-- 左：当前曲目 -->
+    <!-- 左：当前曲目（点封面打开全屏歌词） -->
     <div class="now">
-      <div v-if="hasTrack" class="now__cover cover" :class="coverClass">
+      <button
+        v-if="hasTrack"
+        class="now__cover cover"
+        :class="coverClass"
+        type="button"
+        aria-label="打开全屏歌词"
+        title="查看全屏歌词"
+        @click="ui.openLyrics()"
+      >
         <!-- 有真实封面就显示图片；没有时保留下面的 token 渐变占位 -->
         <img
           v-if="player.current?.cover_url"
@@ -133,7 +143,8 @@ function onSkip(step: 1 | -1): void {
           :src="player.current.cover_url"
           :alt="`${player.current.title} 封面`"
         />
-      </div>
+        <span class="now__cover-hint" aria-hidden="true"><AppIcon name="music" :size="18" /></span>
+      </button>
       <div v-else class="now__cover now__cover--empty"><AppIcon name="music" :size="24" /></div>
       <div class="now__meta">
         <p class="now__title ellipsis">{{ hasTrack ? player.current?.title : '未在播放' }}</p>
@@ -224,6 +235,29 @@ function onSkip(step: 1 | -1): void {
 .now { display: flex; align-items: center; flex: 1 1 0; gap: 14px; min-width: 0; max-width: 340px; justify-self: start; }
 .now__cover { flex: none; width: var(--size-cover); height: var(--size-cover); border-radius: var(--radius-cover); overflow: hidden; }
 .now__cover-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* 可点封面：hover 出现一个半透明遮罩 + 音符，暗示「能点开歌词」 */
+button.now__cover {
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+}
+
+.now__cover-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+  color: var(--text-1);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+button.now__cover:hover .now__cover-hint,
+button.now__cover:focus-visible .now__cover-hint {
+  opacity: 1;
+}
 .now__cover--empty { display: grid; place-items: center; background: var(--surface); color: var(--text-4); }
 .now__meta { min-width: 0; }
 .now__title { color: var(--text-1); font-size: var(--fs-15); font-weight: var(--fw-medium); }

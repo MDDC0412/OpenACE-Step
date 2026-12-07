@@ -98,6 +98,34 @@ export function apiPost<T>(
   })
 }
 
+/** GET 一个纯文本接口（例如 LRC 歌词），错误仍翻译成中文 */
+export async function apiGetText(path: string): Promise<string> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS)
+  try {
+    const response = await fetch(path, { signal: controller.signal })
+    const text = await response.text()
+    if (!response.ok) {
+      let detail: unknown = null
+      try {
+        detail = (JSON.parse(text) as { detail?: unknown }).detail
+      } catch {
+        detail = null
+      }
+      throw new ApiError(formatDetail(detail, response.status), response.status)
+    }
+    return text
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError('读取歌词超时，稍后再试', 0)
+    }
+    throw new ApiError('无法连接桥接服务（127.0.0.1:8187），请先运行 start_studio.cmd', 0)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** PUT 一个 JSON 接口（设置类，立即生效） */
 export function apiPut<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: 'PUT', body })

@@ -14,6 +14,9 @@ export const useUiStore = defineStore('ui', () => {
   const visible = ref(false)
   let timer: ReturnType<typeof setTimeout> | null = null
 
+  /** 全屏歌词视图是否打开（点播放条封面打开） */
+  const lyricsOpen = ref(false)
+
   /** 弹出一条轻提示，2 秒后自动消失 */
   function notify(text: string): void {
     message.value = text
@@ -25,5 +28,13 @@ export const useUiStore = defineStore('ui', () => {
     }, TOAST_MS)
   }
 
-  return { message, visible, notify }
+  function openLyrics(): void {
+    lyricsOpen.value = true
+  }
+
+  function closeLyrics(): void {
+    lyricsOpen.value = false
+  }
+
+  return { message, visible, notify, lyricsOpen, openLyrics, closeLyrics }
 })

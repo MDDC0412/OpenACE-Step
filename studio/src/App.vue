@@ -13,6 +13,7 @@ import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterView } from 'vue-router'
 
 import PlayerBar from '@/components/layout/PlayerBar.vue'
+import FullscreenLyrics from '@/components/layout/FullscreenLyrics.vue'
 import SettingsDialog from '@/components/settings/SettingsDialog.vue'
 import AppToast from '@/components/ui/AppToast.vue'
 import { useLibraryStore } from '@/stores/library'
@@ -90,6 +91,7 @@ onBeforeUnmount(stopPolling)
 
     <PlayerBar class="app__player" />
 
+    <FullscreenLyrics />
     <SettingsDialog />
     <AppToast />
   </div>
