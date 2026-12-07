@@ -12,6 +12,8 @@ import AppIcon from '@/components/ui/AppIcon.vue'
 interface MenuOption {
   value: string
   label: string
+  /** 一行说明，直接显示在菜单项里（这些能力不常用，写清楚更省事） */
+  hint?: string
 }
 
 const props = defineProps<{
@@ -33,7 +35,7 @@ const activeLabel = () => props.options.find((item) => item.value === props.mode
 function place(): void {
   const rect = trigger.value?.getBoundingClientRect()
   if (!rect) return
-  const width = 188
+  const width = 248
   position.value = {
     top: rect.bottom + 8,
     // 右对齐触发按钮，但不能超出视口
@@ -144,7 +146,10 @@ onBeforeUnmount(() => {
             role="menuitem"
             @click="select(option.value)"
           >
-            {{ option.label }}
+            <span class="advanced__item-main">
+              <span class="advanced__label">{{ option.label }}</span>
+              <span v-if="option.hint" class="advanced__hint">{{ option.hint }}</span>
+            </span>
             <AppIcon v-if="option.value === modelValue" name="check" :size="14" />
           </button>
         </li>
@@ -193,7 +198,7 @@ onBeforeUnmount(() => {
 .advanced__menu {
   position: fixed;
   z-index: var(--z-dropdown);
-  width: 188px;
+  width: 248px;
   padding: var(--gap-sm);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -203,15 +208,33 @@ onBeforeUnmount(() => {
 
 .advanced__item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--gap-md);
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-radius: var(--radius-thumb);
   color: var(--text-2);
   font-size: var(--fs-14);
   text-align: left;
+}
+
+.advanced__item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.advanced__label {
+  color: inherit;
+  font-size: var(--fs-14);
+}
+
+.advanced__hint {
+  color: var(--text-4);
+  font-size: var(--fs-11);
+  line-height: 1.5;
 }
 
 .advanced__item:hover {

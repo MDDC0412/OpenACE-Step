@@ -39,7 +39,7 @@ import {
 const BASE_MODEL = 'acestep-v15-base'
 const TURBO_MODEL = 'acestep-v15-turbo'
 
-/** 页签文案与模式清单分开：清单只有一份（types），这里只负责中文名 */
+/** 页签文案与模式清单分开：清单只有一份（types），这里只负责中文名与悬停说明 */
 const MODE_LABELS: Record<CreateMode, string> = {
   inspiration: '灵感',
   custom: '自定义',
@@ -50,8 +50,27 @@ const MODE_LABELS: Record<CreateMode, string> = {
   complete: '续写',
 }
 
-const MODES = PRIMARY_MODES.map((value) => ({ value, label: MODE_LABELS[value] }))
-const ADVANCED_OPTIONS = ADVANCED_MODES.map((value) => ({ value, label: MODE_LABELS[value] }))
+/** 鼠标悬停时告诉用户「这个模式要你填什么、和别的模式差在哪」 */
+const MODE_HINTS: Record<CreateMode, string> = {
+  inspiration: '一句话交给 AI：先扩写成完整的风格 / 歌词 / 参数，确认后再生成',
+  custom: '自己写描述和歌词、自己设参数，不经 AI 改写（描述仍是必填的提示词）',
+  cover: '上传一首歌，按你的描述换风格重做一版；旋律与结构参考原曲，还原强度可调',
+  repaint: '上传音频并框选一段，只重画这一段，其余部分保留原曲',
+  extract: '把整首歌拆成人声 / 鼓 / 贝斯等独立音轨（需要 base 模型）',
+  lego: '在已有歌曲上补一层，例如只生成一条贝斯（需要 base 模型）',
+  complete: '给一段没写完的音频，让模型顺着补完（需要 base 模型）',
+}
+
+const MODES = PRIMARY_MODES.map((value) => ({
+  value,
+  label: MODE_LABELS[value],
+  hint: MODE_HINTS[value],
+}))
+const ADVANCED_OPTIONS = ADVANCED_MODES.map((value) => ({
+  value,
+  label: MODE_LABELS[value],
+  hint: MODE_HINTS[value],
+}))
 
 const {
   mode,
