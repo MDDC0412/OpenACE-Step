@@ -1,0 +1,206 @@
+<script setup lang="ts">
+/**
+ * PlayerBar —— 底部播放条。
+ * 左：当前曲目；中：上一首 / 播放暂停 / 下一首 + 可拖动进度；右：喜欢 / 点踩 / 分享 / 更多 / 音量 / 队列。
+ * P2 没有真实音频，进度由 player store 的定时器模拟推进，本组件只负责交互与展示。
+ */
+
+import { computed, ref } from 'vue'
+
+import AppIcon from '@/components/ui/AppIcon.vue'
+import { useLibraryStore } from '@/stores/library'
+import { usePlayerStore } from '@/stores/player'
+import { useUiStore } from '@/stores/ui'
+import { formatDuration } from '@/utils/format'
+
+const player = usePlayerStore()
+const library = useLibraryStore()
+const ui = useUiStore()
+
+const hasTrack = computed(() => player.current !== null)
+const coverClass = computed(() => `cover--${player.current?.cover ?? 1}`)
+const isMuted = computed(() => player.muted || player.volume === 0)
+
+/* 进度条拖动：pointerdown 捕获指针，pointermove 按 (clientX - left) / width 求比例 */
+const barEl = ref<HTMLElement | null>(null)
+const dragging = ref(false)
+
+function seekTo(event: PointerEvent): void {
+  const el = barEl.value
+  if (!el || !hasTrack.value) return
+  const rect = el.getBoundingClientRect()
+  if (rect.width === 0) return
+  const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+  player.seek(ratio * player.duration)
+}
+
+function onPointerDown(event: PointerEvent): void {
+  if (!hasTrack.value || !barEl.value) return
+  barEl.value.setPointerCapture(event.pointerId)
+  dragging.value = true
+  seekTo(event)
+}
+
+function onPointerMove(event: PointerEvent): void {
+  if (dragging.value) seekTo(event)
+}
+
+function onPointerUp(event: PointerEvent): void {
+  if (!dragging.value) return
+  dragging.value = false
+  if (barEl.value?.hasPointerCapture(event.pointerId)) barEl.value.releasePointerCapture(event.pointerId)
+}
+
+function onToggleLike(): void {
+  if (player.current) library.toggleFavorite(player.current.id)
+}
+
+function onVolumeInput(event: Event): void {
+  player.setVolume(Number((event.target as HTMLInputElement).value) / 100)
+}
+</script>
+
+<template>
+  <div class="player">
+    <!-- 左：当前曲目 -->
+    <div class="now">
+      <div v-if="hasTrack" class="now__cover cover" :class="coverClass" />
+      <div v-else class="now__cover now__cover--empty"><AppIcon name="music" :size="24" /></div>
+      <div class="now__meta">
+        <p class="now__title ellipsis">{{ hasTrack ? player.current?.title : '未在播放' }}</p>
+        <p class="now__subtitle ellipsis">{{ hasTrack ? '谢可(梦断灯残)' : '从右侧作品库选择一首' }}</p>
+      </div>
+    </div>
+
+    <!-- 中：控制 + 进度 -->
+    <div class="center">
+      <div class="controls">
+        <button type="button" class="ctrl ctrl--side" aria-label="上一首" :disabled="!hasTrack" @click="player.prev()">
+          <AppIcon name="skip-back" :size="20" />
+        </button>
+        <button type="button" class="ctrl" :aria-label="player.isPlaying ? '暂停' : '播放'" :disabled="!hasTrack" @click="player.toggle()">
+          <AppIcon :name="player.isPlaying ? 'pause' : 'play'" :size="36" />
+        </button>
+        <button type="button" class="ctrl ctrl--side" aria-label="下一首" :disabled="!hasTrack" @click="player.next()">
+          <AppIcon name="skip-forward" :size="20" />
+        </button>
+      </div>
+
+      <div class="progress">
+        <span class="time">{{ formatDuration(player.position) }}</span>
+        <div
+          ref="barEl"
+          class="bar"
+          :class="{ 'bar--dragging': dragging }"
+          role="slider"
+          aria-label="播放进度"
+          :aria-valuemin="0"
+          :aria-valuemax="Math.round(player.duration)"
+          :aria-valuenow="Math.round(player.position)"
+          @pointerdown="onPointerDown"
+          @pointermove="onPointerMove"
+          @pointerup="onPointerUp"
+          @pointercancel="onPointerUp"
+        >
+          <div class="bar__track"><div class="bar__fill" :style="{ width: player.progress * 100 + '%' }" /></div>
+          <div v-if="hasTrack" class="bar__thumb" :style="{ left: player.progress * 100 + '%' }" />
+        </div>
+        <span class="time time--right">{{ formatDuration(player.duration) }}</span>
+      </div>
+    </div>
+
+    <!-- 右：操作区 -->
+    <div class="actions">
+      <button type="button" class="action" :class="{ 'is-active': player.current?.favorite }" aria-label="喜欢" :disabled="!hasTrack" @click="onToggleLike">
+        <AppIcon name="thumbs-up" :size="20" />
+      </button>
+      <button type="button" class="action" aria-label="点踩" :disabled="!hasTrack" @click="ui.notify('反馈已记录（mock）')">
+        <AppIcon name="thumbs-down" :size="20" />
+      </button>
+      <button type="button" class="action" aria-label="分享" :disabled="!hasTrack" @click="ui.notify('分享暂未开放')">
+        <AppIcon name="share" :size="20" />
+      </button>
+      <button type="button" class="action" aria-label="更多" :disabled="!hasTrack" @click="ui.notify('更多操作暂未开放')">
+        <AppIcon name="more" :size="20" />
+      </button>
+      <div class="volume-anchor">
+        <button type="button" class="action" aria-label="音量" @click="player.toggleMute()">
+          <AppIcon :name="isMuted ? 'volume-mute' : 'volume'" :size="20" />
+        </button>
+        <div class="volume">
+          <input
+            class="volume__slider"
+            type="range"
+            min="0"
+            max="100"
+            aria-label="音量"
+            :value="player.volumePercent"
+            :style="{ '--volume-pct': player.volumePercent + '%' }"
+            @input="onVolumeInput"
+          />
+        </div>
+      </div>
+      <button type="button" class="action" aria-label="播放队列" :disabled="!hasTrack" @click="ui.notify('播放队列暂未开放')">
+        <AppIcon name="queue" :size="20" />
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+/* 用 grid 保证中间控制区严格居中：两侧 1fr 等宽，中间最大 800 */
+.player { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 780px) minmax(0, 1fr); align-items: center; gap: 16px; height: 100%; padding: 0 21px 0 13px; }
+
+/* 左侧曲目 */
+.now { display: flex; align-items: center; flex: 1 1 0; gap: 14px; min-width: 0; max-width: 340px; justify-self: start; }
+.now__cover { flex: none; width: var(--size-cover); height: var(--size-cover); border-radius: var(--radius-cover); }
+.now__cover--empty { display: grid; place-items: center; background: var(--surface); color: var(--text-4); }
+.now__meta { min-width: 0; }
+.now__title { color: var(--text-1); font-size: var(--fs-15); font-weight: var(--fw-medium); }
+.now__subtitle { margin-top: 6px; color: var(--text-3); font-size: var(--fs-13); }
+
+/* 中间控制 */
+.center { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 10px; min-width: 0; }
+.controls { display: flex; align-items: center; gap: 10px; }
+.ctrl { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-pill); color: var(--text-1); }
+.ctrl--side { color: var(--text-2); }
+.ctrl:hover:not(:disabled) { background: var(--surface-2); }
+.ctrl--side:hover:not(:disabled) { color: var(--text-1); }
+.ctrl:disabled { opacity: 0.4; cursor: default; }
+
+/* 进度条 */
+.progress { display: flex; align-items: center; gap: 12px; width: 100%; }
+.time { flex: none; min-width: 40px; color: var(--text-3); font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
+.time--right { text-align: right; }
+.bar { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: 14px; cursor: pointer; touch-action: none; user-select: none; }
+.bar--dragging { cursor: grabbing; }
+.bar__track { width: 100%; height: 3px; overflow: hidden; border-radius: var(--radius-pill); background: var(--surface); }
+.bar__fill { height: 100%; background: var(--text-1); }
+.bar__thumb { position: absolute; top: 50%; left: 0; width: 10px; height: 10px; margin-top: -5px; border-radius: var(--radius-pill); background: var(--text-1); transform: translate(-50%, 0); }
+
+/* 右侧操作 */
+.actions { display: flex; align-items: center; flex: none; gap: 5px; justify-self: end; }
+.action { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-pill); color: var(--text-2); }
+.action:hover:not(:disabled) { background: var(--surface-2); }
+.action:not(.is-active):hover:not(:disabled) { color: var(--text-1); }
+.action.is-active { color: var(--accent); }
+.action:disabled { opacity: 0.4; cursor: default; }
+
+/* 音量弹层：hover 显隐，不影响布局 */
+.volume-anchor { position: relative; }
+.volume-anchor::before { content: ''; position: absolute; right: 0; bottom: 100%; left: 0; height: 10px; }
+.volume {
+  position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; padding: 10px 14px;
+  border-radius: var(--radius-tile); background: var(--surface-2); box-shadow: var(--shadow-pop);
+  opacity: 0; visibility: hidden;
+  transition: opacity var(--dur) var(--ease-out), visibility var(--dur) var(--ease-out);
+}
+.volume-anchor:hover .volume { opacity: 1; visibility: visible; }
+.volume__slider { width: 96px; height: 16px; cursor: pointer; background: transparent; appearance: none; -webkit-appearance: none; }
+.volume__slider::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-pill); background: linear-gradient(to right, var(--text-1) var(--volume-pct), var(--surface-3) var(--volume-pct)); }
+.volume__slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; border-radius: var(--radius-pill); background: var(--text-1); -webkit-appearance: none; }
+.volume__slider::-moz-range-track { height: 4px; border-radius: var(--radius-pill); background: var(--surface-3); }
+.volume__slider::-moz-range-progress { height: 4px; border-radius: var(--radius-pill); background: var(--text-1); }
+.volume__slider::-moz-range-thumb { width: 12px; height: 12px; border: none; border-radius: var(--radius-pill); background: var(--text-1); }
+</style>
