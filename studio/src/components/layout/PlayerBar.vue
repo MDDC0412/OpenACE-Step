@@ -27,8 +27,11 @@ const playLabel = computed(() => {
   if (!canPlay.value) return '不可播放'
   return player.isPlaying ? '暂停' : '播放'
 })
-/** 本机账号名：作品都由本机账号生成/上传，P3 若接口带上作者字段再替换 */
-const LOCAL_ACCOUNT = '谢可(梦断灯残)'
+/** 副标题显示作品描述（没有描述时给中性文案）；本机没有账号体系，不显示用户名 */
+const subtitle = computed(() => {
+  if (!hasTrack.value) return '从右侧作品库选择一首'
+  return player.current?.caption || '本地作品'
+})
 
 /* 进度条拖动：pointermove 按 (clientX - left) / width 求比例 */
 const barEl = ref<HTMLElement | null>(null)
@@ -111,7 +114,7 @@ function onSkip(step: 1 | -1): void {
       <div v-else class="now__cover now__cover--empty"><AppIcon name="music" :size="24" /></div>
       <div class="now__meta">
         <p class="now__title ellipsis">{{ hasTrack ? player.current?.title : '未在播放' }}</p>
-        <p class="now__subtitle ellipsis">{{ hasTrack ? LOCAL_ACCOUNT : '从右侧作品库选择一首' }}</p>
+        <p class="now__subtitle ellipsis">{{ subtitle }}</p>
       </div>
     </div>
 

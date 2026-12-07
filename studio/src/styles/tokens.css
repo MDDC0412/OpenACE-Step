@@ -37,14 +37,6 @@
   /* 语义色 */
   --danger: #ff4d4f;
   --success: #22c55e;
-  --badge-new: #88ff1f;
-  --badge-new-ink: #0a0a0a;
-
-  /* 用户胶囊 / 升级按钮 / 头像 */
-  --upgrade-bg: #3b4bd8;
-  --upgrade-hover: #4a5ae6;
-  --avatar-a: #c8ff4d;
-  --avatar-b: #0f6b5c;
 
   /* 浮层阴影与遮罩 */
   --shadow-pop: 0 12px 40px rgb(0 0 0 / 55%);
@@ -67,7 +59,6 @@
   /* ---------------- 圆角 ---------------- */
   --radius-panel: 32px;
   --radius-card: 24px;
-  --radius-nav-item: 18px;
   --radius-tile: 16px;
   --radius-thumb: 12px;
   --radius-cover: 8px;
@@ -103,7 +94,6 @@
   --size-cover: 75px;
   --size-icon: 20px;
   --size-icon-lg: 22px;
-  --size-avatar: 41px;
 
   /* ---------------- 字体 ---------------- */
   --font-sans: Inter, system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
