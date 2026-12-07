@@ -148,14 +148,33 @@ onBeforeUnmount(() => {
       </header>
 
       <div v-if="track" class="fs__stage">
-        <!-- 左：旋转唱片 -->
+        <!-- 左：旋转唱片 + 唱臂（播放时唱针落在盘面，暂停时抬起） -->
         <div class="fs__disc-side">
-          <div class="disc" :class="{ 'is-playing': player.isPlaying }">
-            <div class="disc__spin" :class="['cover', `cover--${track.cover}`]">
-              <img v-if="cover" class="disc__cover" :src="cover" :alt="`${track.title} 封面`" />
+          <div class="disc-stage">
+            <div class="disc" :class="{ 'is-playing': player.isPlaying }">
+              <div class="disc__spin" :class="['cover', `cover--${track.cover}`]">
+                <img v-if="cover" class="disc__cover" :src="cover" :alt="`${track.title} 封面`" />
+              </div>
+              <span class="disc__label" aria-hidden="true" />
+              <span class="disc__hole" aria-hidden="true" />
             </div>
-            <span class="disc__label" aria-hidden="true" />
-            <span class="disc__hole" aria-hidden="true" />
+
+            <svg class="tonearm" viewBox="0 0 100 100" aria-hidden="true">
+              <g class="tonearm__arm" :class="{ 'is-playing': player.isPlaying }">
+                <!-- 配重 -->
+                <line class="tonearm__counterweight" x1="96" y1="10" x2="104.5" y2="-0.5" />
+                <!-- 唱臂杆 -->
+                <line class="tonearm__rod" x1="96" y1="10" x2="72" y2="40" />
+                <!-- 磁头（headshell）+ 唱针 -->
+                <g class="tonearm__head" transform="translate(72 40) rotate(-38.3)">
+                  <rect x="-1.9" y="-1.4" width="3.8" height="7.2" rx="1" />
+                  <line class="tonearm__needle" x1="0" y1="5.8" x2="0" y2="8.6" />
+                </g>
+              </g>
+              <!-- 转轴底座 -->
+              <circle class="tonearm__base" cx="96" cy="10" r="5.4" />
+              <circle class="tonearm__pivot" cx="96" cy="10" r="2.2" />
+            </svg>
           </div>
         </div>
 
@@ -313,7 +332,7 @@ onBeforeUnmount(() => {
   padding: 8px 0;
 }
 
-/* ---------------- 左：旋转唱片 ---------------- */
+/* ---------------- 左：旋转唱片 + 唱臂 ---------------- */
 
 .fs__disc-side {
   flex: 0 0 auto;
@@ -322,10 +341,16 @@ onBeforeUnmount(() => {
   justify-content: center;
 }
 
-.disc {
+/* 舞台比唱片略大，唱臂的转轴要落在盘外右上角 */
+.disc-stage {
   position: relative;
-  width: clamp(280px, 44vh, 500px);
+  width: clamp(300px, 47vh, 540px);
   aspect-ratio: 1;
+}
+
+.disc {
+  position: absolute;
+  inset: 8%;
   border-radius: 50%;
   background: var(--bg);
   box-shadow: var(--shadow-pop);
@@ -390,6 +415,65 @@ onBeforeUnmount(() => {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ---------------- 唱臂 / 磁头 ---------------- */
+
+.tonearm {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px var(--scrim));
+}
+
+/*
+ * 绕转轴 (96,10) 旋转：播放时唱针落在盘面（0deg），暂停时抬起到盘外（-34deg）。
+ * transform-box: view-box 让 transform-origin 用 viewBox 坐标，缩放时角度不变形。
+ */
+.tonearm__arm {
+  transform-box: view-box;
+  transform-origin: 96px 10px;
+  transform: rotate(-34deg);
+  transition: transform 600ms var(--ease-out);
+}
+
+.tonearm__arm.is-playing {
+  transform: rotate(0deg);
+}
+
+.tonearm__rod {
+  stroke: var(--surface-4);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.tonearm__counterweight {
+  stroke: var(--text-3);
+  stroke-width: 6.4;
+  stroke-linecap: round;
+}
+
+.tonearm__head rect {
+  fill: var(--text-3);
+}
+
+.tonearm__needle {
+  stroke: var(--text-2);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+.tonearm__base {
+  fill: var(--surface-3);
+  stroke: var(--border-strong);
+  stroke-width: 0.6;
+}
+
+.tonearm__pivot {
+  fill: var(--text-3);
 }
 
 /* ---------------- 右：歌词 ---------------- */
@@ -577,8 +661,8 @@ onBeforeUnmount(() => {
     gap: 18px;
   }
 
-  .disc {
-    width: clamp(160px, 26vh, 260px);
+  .disc-stage {
+    width: clamp(180px, 30vh, 300px);
   }
 
   .fs__lyrics {
