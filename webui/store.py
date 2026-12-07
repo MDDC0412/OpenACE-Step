@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     params_json   TEXT,
     audio_path    TEXT,
     audio_format  TEXT,
+    cover_path    TEXT,
     error         TEXT,
     favorite      INTEGER NOT NULL DEFAULT 0,
     created_at    INTEGER NOT NULL,
@@ -46,7 +47,7 @@ CREATE INDEX IF NOT EXISTS idx_tracks_status ON tracks(status);
 FIELDS = (
     "task_id", "status", "source", "task_type", "mode", "caption", "lyrics",
     "bpm", "key_scale", "time_signature", "duration", "model", "seed",
-    "params_json", "audio_path", "audio_format", "error", "favorite",
+    "params_json", "audio_path", "audio_format", "cover_path", "error", "favorite",
 )
 
 STATUS_QUEUED = "queued"
@@ -69,9 +70,12 @@ def _connect(db_path: Path) -> Iterator[sqlite3.Connection]:
 
 
 def init_db(db_path: Path) -> None:
-    """Create tables and indexes if they do not exist yet."""
+    """建表并做幂等迁移：老库缺少 cover_path 列时补上，可重复执行。"""
     with _connect(db_path) as conn:
         conn.executescript(SCHEMA)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(tracks)")}
+        if "cover_path" not in columns:
+            conn.execute("ALTER TABLE tracks ADD COLUMN cover_path TEXT")
 
 
 def new_track_id() -> str:

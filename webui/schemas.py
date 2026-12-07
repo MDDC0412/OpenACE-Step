@@ -93,4 +93,9 @@ def serialize_track(track: dict[str, Any]) -> dict[str, Any]:
         "created_at": track.get("created_at"),
         "audio_url": f"/api/audio/{track['id']}" if succeeded else None,
         "download_url": f"/api/audio/{track['id']}?download=1" if succeeded else None,
+        # 版本号让前端在换封面后自动失效缓存：优先 updated_at，老数据退回 created_at
+        "cover_url": (
+            f"/api/tracks/{track['id']}/cover?v="
+            f"{track.get('updated_at') or track.get('created_at')}"
+        ) if track.get("cover_path") else None,
     }

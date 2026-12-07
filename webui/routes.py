@@ -9,7 +9,8 @@ from fastapi import APIRouter, HTTPException, Request
 from webui import store
 from webui.audio import resolve_audio_path
 from webui.client import BackendError
-from webui.config import Settings
+from webui.config import Settings, get_settings
+from webui.cover import remove_cover
 from webui.schemas import GenerateRequest, serialize_track
 
 router = APIRouter(prefix="/api")
@@ -24,8 +25,10 @@ def _settings(request: Request) -> Settings:
 async def health(request: Request) -> dict:
     """Report bridge status plus upstream backend status."""
     client = request.app.state.client
-    settings = _settings(request)
+    # 设置页可以热改 LLM/图片配置，所以这里现取（不要用启动时的快照）
+    settings = get_settings()
     llm_ready = settings.llm_ready()
+    image_ready = settings.image_ready()
     result = {
         "bridge": "ok",
         "backend_base": settings.backend_base,
@@ -34,6 +37,10 @@ async def health(request: Request) -> dict:
         "llm": {
             "configured": llm_ready,
             "model": settings.llm_model if llm_ready else None,
+        },
+        "image": {
+            "configured": image_ready,
+            "model": settings.image_model if image_ready else None,
         },
     }
     try:
@@ -107,7 +114,7 @@ async def get_track(request: Request, track_id: str) -> dict:
 
 @router.delete("/tracks/{track_id}")
 async def delete_track(request: Request, track_id: str) -> dict:
-    """Delete a track row and its audio file, stopping any in-flight job."""
+    """Delete a track row, its audio file and its cover file."""
     settings = _settings(request)
     jobs = request.app.state.jobs
     existing = await asyncio.to_thread(store.get_track, settings.db_path, track_id)
@@ -123,5 +130,6 @@ async def delete_track(request: Request, track_id: str) -> dict:
                 status_code=409,
                 detail=f"音频文件仍被占用，请停止播放后重试（{exc}）",
             ) from exc
+    await asyncio.to_thread(remove_cover, settings, existing)
     await asyncio.to_thread(store.delete_track, settings.db_path, track_id)
     return {"deleted": track_id}
