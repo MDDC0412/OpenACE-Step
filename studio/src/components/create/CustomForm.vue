@@ -39,10 +39,15 @@ function randomizeSeed(): void {
   seed.value = String(Math.floor(Math.random() * 1e9))
 }
 
-/** 数字输入允许暂时为空：空/非法 → null；有 min/max 时顺带夹到后端 schema 允许的区间 */
-function parseNumber(raw: string, min?: number, max?: number): number | null {
-  if (raw.trim() === '') return null
-  const value = Number(raw)
+/**
+ * 数字输入允许暂时为空：空/非法 → null；有 min/max 时顺带夹到后端 schema 允许的区间。
+ * 注意：`<input type="number">` 上的 v-model 会把值自动转成 number（Vue 的隐式转换），
+ * 所以这里必须同时接受 string 与 number，不能直接 .trim()（否则改数字就抛异常、提交静默失败）。
+ */
+function parseNumber(raw: string | number, min?: number, max?: number): number | null {
+  const text = typeof raw === 'number' ? String(raw) : raw.trim()
+  if (text === '') return null
+  const value = Number(text)
   if (!Number.isFinite(value)) return null
   const rounded = Math.round(value)
   return Math.min(max ?? Infinity, Math.max(min ?? -Infinity, rounded))
