@@ -77,11 +77,13 @@ class TrackPatchRequest(BaseModel):
     """``PATCH /api/tracks/{id}`` 允许修改的元数据字段（None = 不改）。"""
 
     caption: str | None = Field(default=None, max_length=600)
+    title: str | None = Field(default=None, max_length=120, description="短标题（可重命名）")
     lyrics: str | None = Field(default=None, max_length=20000)
     bpm: int | None = Field(default=None, ge=30, le=300)
     key_scale: str | None = Field(default=None, max_length=32)
     time_signature: str | None = Field(default=None, max_length=8)
     duration: float | None = Field(default=None, ge=10, le=600)
+    favorite: bool | None = Field(default=None, description="喜欢/取消喜欢（服务端持久化）")
 
     def to_updates(self) -> dict[str, Any]:
         """转成 ``store.update_track`` 的关键字参数（跳过未提供的字段）。"""
@@ -94,6 +96,10 @@ class TrackPatchRequest(BaseModel):
             value = getattr(self, field)
             if value is not None:
                 updates[field] = value.strip()
+        if self.title is not None:
+            updates["title"] = self.title.strip() or None
+        if self.favorite is not None:
+            updates["favorite"] = 1 if self.favorite else 0
         return updates
 
 
@@ -105,6 +111,7 @@ def serialize_track(track: dict[str, Any]) -> dict[str, Any]:
         "status": track["status"],
         "mode": track.get("mode"),
         "task_type": track.get("task_type"),
+        "title": track.get("title") or None,
         "source": track.get("source") or "generate",
         "caption": track.get("caption") or "",
         "lyrics": track.get("lyrics") or "",
