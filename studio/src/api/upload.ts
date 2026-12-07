@@ -40,13 +40,16 @@ function readAsBase64(file: File): Promise<string> {
   })
 }
 
+/** 后端也认扩展名，所以「MIME 不在白名单但扩展名合法」时放行，交给后端判定 */
+const ALLOWED_SUFFIX = /\.(mp3|flac|wav|m4a|aac|ogg|opus)$/i
+
 /** 上传一个音频文件并入库；格式/大小不合规时直接抛中文错误（不发请求） */
 export async function uploadAudio(file: File): Promise<Track> {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error(`音频不能超过 ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB`)
   }
   const mime = (file.type || '').toLowerCase()
-  if (mime && !ALLOWED_MIME.has(mime)) {
+  if (mime && !ALLOWED_MIME.has(mime) && !ALLOWED_SUFFIX.test(file.name)) {
     throw new Error('只支持 mp3 / flac / wav / m4a / aac / ogg / opus 格式')
   }
   const data = await readAsBase64(file)
@@ -54,6 +57,7 @@ export async function uploadAudio(file: File): Promise<Track> {
     '/api/upload',
     { data, filename: file.name, mime },
     UPLOAD_TIMEOUT_MS,
+    '上传超时：文件较大或分析耗时较长，请稍后重试',
   )
   return toTrack(track)
 }

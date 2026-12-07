@@ -73,10 +73,14 @@ function download(): void {
         :alt="`${track.title} 封面`"
         loading="lazy"
       />
-      <span v-if="track.status === 'succeeded'" class="track__duration">
+      <span v-if="track.status === 'succeeded' && track.duration > 0" class="track__duration">
         {{ formatDuration(track.duration) }}
       </span>
-      <span v-else class="track__status" :class="{ 'is-failed': track.status === 'failed' }">
+      <span
+        v-else-if="track.status !== 'succeeded'"
+        class="track__status"
+        :class="{ 'is-failed': track.status === 'failed' }"
+      >
         {{ track.status === 'failed' ? '失败' : '生成中' }}
       </span>
       <span v-if="player.isCurrent(track.id) && track.status === 'succeeded'" class="track__overlay">
@@ -103,6 +107,7 @@ function download(): void {
           type="button"
           :aria-label="track.favorite ? '取消喜欢' : '喜欢'"
           :aria-pressed="track.favorite"
+          :disabled="library.isFavoritePending(track.id)"
           @click.stop="void library.toggleFavorite(track.id)"
         >
           <AppIcon name="thumbs-up" :size="20" />

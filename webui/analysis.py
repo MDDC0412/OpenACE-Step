@@ -30,12 +30,13 @@ def probe_duration(data: bytes) -> float | None:
     """用 soundfile 读真实时长（mp3 也能读）；失败返回 ``None``。"""
     try:
         import soundfile as sf
-    except ImportError:
+    except (ImportError, OSError) as exc:  # 没装 soundfile 或缺 libsndfile 动态库
+        logger.warning("soundfile 不可用，跳过时长读取：%s", exc)
         return None
     try:
         info = sf.info(io.BytesIO(data))
         return round(float(info.duration), 2) if info.duration else None
-    except Exception as exc:  # noqa: BLE001 - 读不出时长不算错误
+    except Exception as exc:  # noqa: BLE001 - 读不出时长不算错误（如 m4a/aac 容器）
         logger.warning("读取音频时长失败：%s", exc)
         return None
 
@@ -80,8 +81,8 @@ def analyze_audio(data: bytes) -> dict[str, Any]:
     result["duration"] = probe_duration(data)
     try:
         import librosa
-    except ImportError:
-        logger.warning("未安装 librosa，跳过节拍/调性分析（可 pip install librosa 启用）")
+    except (ImportError, OSError) as exc:  # 缺 librosa 或它依赖的动态库
+        logger.warning("librosa 不可用，跳过节拍/调性分析：%s", exc)
         return result
     try:
         y, sr = librosa.load(io.BytesIO(data), sr=SAMPLE_RATE, mono=True, duration=ANALYSIS_SECONDS)

@@ -24,6 +24,8 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   timeoutMs?: number
+  /** 超时时的提示语（上传/生成这类耗时接口可以给更贴切的文案） */
+  timeoutHint?: string
 }
 
 /** 把 FastAPI 的 detail 转成一行中文（pydantic 422 时 detail 是对象数组） */
@@ -39,7 +41,7 @@ function formatDetail(detail: unknown, status: number): string {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT_MS } = options
+  const { method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT_MS, timeoutHint } = options
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
@@ -67,7 +69,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   } catch (error) {
     if (error instanceof ApiError) throw error
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new ApiError('请求超时：推理后端可能正在预热，稍后再试', 0)
+      throw new ApiError(timeoutHint ?? '请求超时：推理后端可能正在预热，稍后再试', 0)
     }
     throw new ApiError('无法连接桥接服务（127.0.0.1:8187），请先运行 start_studio.cmd', 0)
   } finally {
@@ -81,8 +83,19 @@ export function apiGet<T>(path: string): Promise<T> {
 }
 
 /** POST 一个 JSON 接口 */
-export function apiPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
-  return request<T>(path, { method: 'POST', body, timeoutMs: timeoutMs ?? SUBMIT_TIMEOUT_MS })
+/** POST 一个 JSON 接口；timeoutHint 用于覆盖默认的超时文案 */
+export function apiPost<T>(
+  path: string,
+  body: unknown,
+  timeoutMs?: number,
+  timeoutHint?: string,
+): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    body,
+    timeoutMs: timeoutMs ?? SUBMIT_TIMEOUT_MS,
+    timeoutHint,
+  })
 }
 
 /** PUT 一个 JSON 接口（设置类，立即生效） */

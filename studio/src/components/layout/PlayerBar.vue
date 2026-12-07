@@ -28,6 +28,11 @@ function onTrackDeleted(id: string): void {
 }
 
 const hasTrack = computed(() => player.current !== null)
+/** 喜欢请求进行中时禁用按钮，避免连点导致响应乱序 */
+const favoritePending = computed(() => {
+  const id = player.current?.id
+  return id ? library.isFavoritePending(id) : false
+})
 const coverClass = computed(() => `cover--${player.current?.cover ?? 1}`)
 const isMuted = computed(() => player.muted || player.volume === 0)
 /** 当前曲目是否可播放：audio_url 为空说明音频还没生成好或已失效 */
@@ -174,7 +179,7 @@ function onSkip(step: 1 | -1): void {
 
     <!-- 右：操作区（只放本机真实可用的操作） -->
     <div class="actions">
-      <button type="button" class="action" :class="{ 'is-active': player.current?.favorite }" :aria-label="player.current?.favorite ? '取消喜欢' : '喜欢'" :aria-pressed="player.current?.favorite ?? false" :disabled="!hasTrack" @click="onToggleLike">
+      <button type="button" class="action" :class="{ 'is-active': player.current?.favorite }" :aria-label="player.current?.favorite ? '取消喜欢' : '喜欢'" :aria-pressed="player.current?.favorite ?? false" :disabled="!hasTrack || favoritePending" @click="onToggleLike">
         <AppIcon name="thumbs-up" :size="20" />
       </button>
       <TrackMenu v-if="player.current" :track="player.current" scope="all" @updated="onTrackUpdated" @deleted="onTrackDeleted">

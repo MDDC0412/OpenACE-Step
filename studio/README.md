@@ -32,6 +32,15 @@ npm run typecheck  :: vue-tsc --noEmit
 保存即生效（写到 `data/settings.json`，优先于 `.env`，不用重启）。密钥只显示后 4 位，
 「测试连接」会真的探测两个服务。`.env` 里的 `LLM_*` / `IMG_*` 只是初始默认值。
 
+## 作品库
+
+- **上传音频**：作品库头部「上传音频」→ 后端落盘并自动分析 **BPM / 调性 / 时长**（librosa），
+  描述自动写成「上传音频 · 112 BPM · F major」，标题取文件名，行内带「上传」标签
+  - 支持 mp3 / flac / wav / m4a / aac / ogg / opus，≤40MB
+  - `librosa` 是可选依赖：`env\python.exe -m pip install librosa`；没装也能上传，只是显示「未识别出节拍/调性」
+- **喜欢**：服务端持久化（`PATCH /api/tracks/{id}`），刷新/重启都不丢
+- **搜索 / 已喜欢筛选 / 今天·更早分组**：前端在已加载列表上过滤（一次拉 100 条）
+
 ## 作品封面
 
 - **上传**：作品行右侧「更多」→ 上传封面图片（PNG/JPEG/WebP，≤8MB）

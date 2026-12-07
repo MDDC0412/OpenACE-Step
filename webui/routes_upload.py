@@ -63,6 +63,12 @@ def _decode(data: str) -> bytes:
     """把 base64（或 data URL）解成字节，并校验大小。"""
     # 允许 ``data:audio/mpeg;base64,xxx`` 形式
     payload = data.split(",", 1)[1] if data.startswith("data:") and "," in data else data
+    # 先按字符串长度粗判，避免为了校验大小先解出一大坨内存
+    if len(payload) * 3 // 4 > MAX_UPLOAD_BYTES + 4:
+        raise HTTPException(
+            status_code=400,
+            detail=f"音频不能超过 {MAX_UPLOAD_BYTES // (1024 * 1024)}MB",
+        )
     try:
         raw = base64.b64decode(payload, validate=True)
     except (binascii.Error, ValueError) as exc:
@@ -118,7 +124,12 @@ async def upload_audio(body: UploadRequest) -> dict:
         logger.error("保存上传音频失败：%s", exc)
         raise HTTPException(status_code=500, detail="保存音频失败，请检查磁盘空间") from exc
 
-    analysis = await asyncio.to_thread(analyze_audio, raw)
+    # 分析失败绝不能让上传变 500（文件已落盘），所以这里再兜一层
+    try:
+        analysis = await asyncio.to_thread(analyze_audio, raw)
+    except Exception as exc:  # noqa: BLE001 - 分析是增强功能，失败就退化为「未识别」
+        logger.warning("音频分析异常，按未识别处理：%s", exc)
+        analysis = {"bpm": None, "key_scale": "", "duration": None}
     title = (Path(body.filename or "").stem.strip() or "上传音频")[:60]
     values = {
         "id": track_id,

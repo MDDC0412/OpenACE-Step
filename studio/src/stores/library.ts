@@ -80,19 +80,15 @@ export const useLibraryStore = defineStore('library', () => {
     () => tracks.value.filter((track) => track.status === 'queued' || track.status === 'running').length,
   )
 
+  /** 正在提交「喜欢」请求的作品 id（防止连点导致响应乱序覆盖状态） */
+  const pendingFavorites = ref<Set<string>>(new Set())
+
   /** 从桥接层重新拉取作品库；silent=true 用于后台轮询（不闪 loading、失败不清列表） */
   async function refresh(options: { silent?: boolean } = {}): Promise<void> {
     const silent = options.silent ?? false
     if (!silent) loading.value = true
     try {
-      const incoming = await fetchLibrary()
-      // 服务端 P4 才有收藏接口：刷新时保留本地「已喜欢」，避免生成期间每 4s 被覆盖回去
-      const favorites = new Set(
-        tracks.value.filter((track) => track.favorite).map((track) => track.id),
-      )
-      tracks.value = incoming.map((track) =>
-        favorites.has(track.id) ? { ...track, favorite: true } : track,
-      )
+      tracks.value = await fetchLibrary()
       error.value = null
       loaded.value = true
     } catch (err) {
@@ -116,19 +112,30 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
-  /** 切换喜欢（服务端持久化；乐观更新，失败回滚） */
+  /** 切换喜欢（服务端持久化；乐观更新，失败只回滚 favorite 字段） */
   async function toggleFavorite(id: string): Promise<void> {
     const target = tracks.value.find((track) => track.id === id)
-    if (!target) return
+    // 同一作品同时只允许一个请求：连点会连发 PATCH，响应乱序时最终状态可能反了
+    if (!target || pendingFavorites.value.has(id)) return
     const next = !target.favorite
     const ui = useUiStore()
+    pendingFavorites.value.add(id)
     upsert({ ...target, favorite: next })
     try {
       upsert(await updateTrack(id, { favorite: next }))
     } catch (error) {
-      upsert({ ...target, favorite: !next })
+      // 只回滚 favorite，不要用旧快照覆盖这期间别人（封面/元数据）改过的字段
+      const current = tracks.value.find((track) => track.id === id)
+      if (current) upsert({ ...current, favorite: !next })
       ui.notify(error instanceof ApiError ? error.message : '喜欢状态保存失败')
+    } finally {
+      pendingFavorites.value.delete(id)
     }
+  }
+
+  /** 某作品的喜欢状态是否正在提交 */
+  function isFavoritePending(id: string): boolean {
+    return pendingFavorites.value.has(id)
   }
 
   /** 从列表移除（P4 接 DELETE /api/tracks/{id}） */
@@ -164,6 +171,7 @@ export const useLibraryStore = defineStore('library', () => {
     refresh,
     upsert,
     toggleFavorite,
+    isFavoritePending,
     removeTrack,
     setQuery,
     setFilter,
