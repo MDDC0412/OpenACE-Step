@@ -22,6 +22,22 @@ npm run typecheck  :: vue-tsc --noEmit
 
 > 前端单独跑起来只会显示「作品库加载失败」——它需要桥接层；桥接层需要推理后端。
 
+## LLM / 图片模型配置（页面上就能改）
+
+打开页面 → 作品库标题右侧齿轮 → 「设置」：
+
+- **LLM 润色**：Base URL / 模型 / API Key / 超时（OpenAI 兼容）
+- **图片模型（封面）**：Base URL / 模型 / 请求路径 / API Key / 超时
+
+保存即生效（写到 `data/settings.json`，优先于 `.env`，不用重启）。密钥只显示后 4 位，
+「测试连接」会真的探测两个服务。`.env` 里的 `LLM_*` / `IMG_*` 只是初始默认值。
+
+## 作品封面
+
+- **上传**：作品行右侧「更多」→ 上传图片（PNG/JPEG/WebP，≤8MB）
+- **生成**：作品行右侧「更多」→ 用提示词生成（后端用作品描述拼 `album cover art for a song. Style/mood: …` 模板）
+- 没有封面时回退到 token 渐变占位；换图后 URL 带版本号，缓存自动失效
+
 ## 目录
 
 ```
@@ -39,10 +55,11 @@ src/
 │   ├── create/             # SegmentedTabs / ModelSelect / PromptBox / GenerateButton
 │   │                       # PolishPanel（润色预览可编辑）/ ProgressPanel / ResultPanel
 │   │                       # CustomForm + StyleTagPicker（对齐官方 Custom 结构）
-│   ├── library/            # SearchBar / TrackRow / EmptyState
+│   ├── library/            # SearchBar / TrackRow / CoverMenu（封面生成·上传）/ EmptyState
+│   ├── settings/           # SettingsDialog（LLM / 图片模型，保存即生效）
 │   └── ui/                 # AppIcon（统一图标）、AppToast（轻提示）
-├── api/                    # 桥接层接口封装（见 api/README.md）
-├── stores/                 # player（真实音频）/ library（真实作品库）/ ui（轻提示）
+├── api/                    # 桥接层接口封装（client / library / generate / events / llm / settings / cover）
+├── stores/                 # player（真实音频）/ library（真实作品库）/ settings / ui
 ├── types/index.ts          # Track / PolishResult / GeneratePayload / HealthInfo …
 ├── utils/format.ts         # 时长格式化
 └── styles/                 # tokens.css（唯一色源）/ base.css / cover.css
@@ -65,8 +82,8 @@ src/
 | MCP / 开发者中心 / ACE Studio / 探索 / 社交 | 已移除，不做占位入口 |
 | 账号体系 / 升级 | 已移除（单用户本机工具，没有账号） |
 | 上传音频（P4）、录音、快捷卡（翻唱/混搭/配歌，P5） | 未实现前不放入口；P4/P5 落地时再加回 |
-| 模型下拉默认 XL | 本机 6GB 只能跑 2B turbo，默认 Turbo，XL 标注不可用 |
-| 作品缩略图（官方是封面图） | 用 token 渐变占位，P4 接入真实封面 |
+| 模型下拉（官方 XL / ACE Music v1 / v1.1） | 本机 6GB 只能跑 2B turbo：连 XL 的 9GB 权重都放不下，所以**不提供 XL 选项**（不留占位） |
+| 作品缩略图（官方是封面图） | 支持上传 / 用图片模型生成；没有封面时用 token 渐变占位 |
 
 ### 自定义页与官方 Custom 的对齐情况
 
