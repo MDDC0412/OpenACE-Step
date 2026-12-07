@@ -283,3 +283,6 @@ package-lock.json
 
 # 本地第三方二进制（ffmpeg 等）
 /tools/
+
+# 本项目文档（AGENT/PLAN/REVIEW/HANDOFF/参考图/测量脚本）不入库
+/docs/studio/
