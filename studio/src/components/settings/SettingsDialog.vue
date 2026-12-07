@@ -70,11 +70,28 @@ function keyPatch(value: string): string | null {
  * 这样「未配置图片模型」时不会把空的 model 发过去（后端会校验非空而 400），
  * 也避免把用户没动的值覆盖掉。
  */
-function diffOf(form: LlmForm, current: { base_url: string; model: string; timeout: number }) {
+/**
+ * 超时输入框可能被清空、填 0 或超范围：统一规范成后端允许的值。
+ * 不清洗的话，清空后 Number('') = 0，保存会收到「必须在 5-120 之间」的 400。
+ */
+function normalizeTimeout(value: number | string, fallback: number, low: number, high: number): number {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback
+  return Math.min(high, Math.max(low, Math.round(parsed)))
+}
+
+function diffOf(
+  form: LlmForm,
+  current: { base_url: string; model: string; timeout: number },
+  timeoutFallback: number,
+  timeoutLow: number,
+  timeoutHigh: number,
+) {
   const patch: Record<string, string | number> = {}
   if (form.base_url.trim() !== current.base_url) patch.base_url = form.base_url.trim()
   if (form.model.trim() !== current.model) patch.model = form.model.trim()
-  if (Number(form.timeout) !== current.timeout) patch.timeout = Number(form.timeout)
+  const timeout = normalizeTimeout(form.timeout, timeoutFallback, timeoutLow, timeoutHigh)
+  if (timeout !== current.timeout) patch.timeout = timeout
   return patch
 }
 
@@ -87,14 +104,14 @@ function formSnapshot() {
     llm: {
       base_url: llm.value.base_url.trim(),
       model: llm.value.model.trim(),
-      timeout: Number(llm.value.timeout) || 60,
+      timeout: normalizeTimeout(llm.value.timeout, 60, 5, 120),
       api_key: llmKey,
     },
     image: {
       base_url: image.value.base_url.trim(),
       model: image.value.model.trim(),
       path: image.value.path.trim() || '/images/generations',
-      timeout: Number(image.value.timeout) || 180,
+      timeout: normalizeTimeout(image.value.timeout, 180, 5, 600),
       api_key: imageKey,
     },
   }
@@ -103,8 +120,8 @@ function formSnapshot() {
 async function submit(): Promise<void> {
   const view = settings.view
   if (!view) return
-  const llmPatch = diffOf(llm.value, view.llm)
-  const imagePatch = diffOf(image.value, view.image)
+  const llmPatch = diffOf(llm.value, view.llm, 60, 5, 120)
+  const imagePatch = diffOf(image.value, view.image, 180, 5, 600)
   if (image.value.path.trim() !== view.image.path) imagePatch.path = image.value.path.trim()
   const llmKey = keyPatch(llm.value.api_key)
   const imageKey = keyPatch(image.value.api_key)

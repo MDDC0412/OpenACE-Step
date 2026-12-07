@@ -91,6 +91,9 @@ function coverIndex(id: string): number {
 /** 归一化一条记录 */
 export function toTrack(raw: RawTrack): Track {
   const seed = raw.seed
+  // seed 可能是空串或非数字（老数据/脏数据）：转不出有限数字就当没有，避免 UI 显示 NaN
+  const seedNumber = seed === null || seed === undefined || seed === '' ? null : Number(seed)
+  const seedValue = seedNumber !== null && Number.isFinite(seedNumber) ? seedNumber : null
   const rawMode = (raw.mode ?? '').trim()
   return {
     id: raw.id,
@@ -106,7 +109,7 @@ export function toTrack(raw: RawTrack): Track {
     time_signature: raw.time_signature ?? '',
     duration: raw.duration ?? 0,
     model: modelLabel(raw.model),
-    seed: seed === null || seed === undefined || seed === '' ? null : Number(seed),
+    seed: seedValue,
     error: raw.error ?? null,
     favorite: Boolean(raw.favorite),
     created_at: raw.created_at ?? Date.now(),
