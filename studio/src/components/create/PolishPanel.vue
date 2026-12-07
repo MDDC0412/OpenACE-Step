@@ -32,14 +32,27 @@ function onText(field: 'caption' | 'lyrics', event: Event): void {
   patch({ [field]: (event.target as HTMLTextAreaElement).value })
 }
 
+/**
+ * 数字框手输可能超范围（input 的 min/max 只是提示，不阻止输入），
+ * 这里统一夹到后端 schema 允许的区间，避免提交后才 422。
+ * 空串/非数字返回 null（调用方决定回退值）。
+ */
+function clampNumber(raw: string, low: number, high: number): number | null {
+  const text = raw.trim()
+  if (text === '') return null
+  const value = Number(text)
+  if (!Number.isFinite(value)) return null
+  return Math.min(high, Math.max(low, Math.round(value)))
+}
+
 function onBpm(event: Event): void {
-  const raw = (event.target as HTMLInputElement).value.trim()
-  patch({ bpm: raw === '' ? null : Number(raw) })
+  const raw = (event.target as HTMLInputElement).value
+  patch({ bpm: clampNumber(raw, 30, 300) })
 }
 
 function onDuration(event: Event): void {
-  const raw = (event.target as HTMLInputElement).value.trim()
-  patch({ duration: raw === '' ? 30 : Number(raw) })
+  const raw = (event.target as HTMLInputElement).value
+  patch({ duration: clampNumber(raw, 10, 480) ?? 30 })
 }
 
 function onKeyScale(event: Event): void {
