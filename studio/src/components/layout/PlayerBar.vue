@@ -125,7 +125,15 @@ function onSkip(step: 1 | -1): void {
   <div class="player">
     <!-- 左：当前曲目 -->
     <div class="now">
-      <div v-if="hasTrack" class="now__cover cover" :class="coverClass" />
+      <div v-if="hasTrack" class="now__cover cover" :class="coverClass">
+        <!-- 有真实封面就显示图片；没有时保留下面的 token 渐变占位 -->
+        <img
+          v-if="player.current?.cover_url"
+          class="now__cover-img"
+          :src="player.current.cover_url"
+          :alt="`${player.current.title} 封面`"
+        />
+      </div>
       <div v-else class="now__cover now__cover--empty"><AppIcon name="music" :size="24" /></div>
       <div class="now__meta">
         <p class="now__title ellipsis">{{ hasTrack ? player.current?.title : '未在播放' }}</p>
@@ -214,7 +222,8 @@ function onSkip(step: 1 | -1): void {
 /* 用 grid 保证中间控制区严格居中：两侧 1fr 等宽，中间最大 800 */
 .player { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 780px) minmax(0, 1fr); align-items: center; gap: 16px; height: 100%; padding: 0 21px 0 13px; }
 .now { display: flex; align-items: center; flex: 1 1 0; gap: 14px; min-width: 0; max-width: 340px; justify-self: start; }
-.now__cover { flex: none; width: var(--size-cover); height: var(--size-cover); border-radius: var(--radius-cover); }
+.now__cover { flex: none; width: var(--size-cover); height: var(--size-cover); border-radius: var(--radius-cover); overflow: hidden; }
+.now__cover-img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .now__cover--empty { display: grid; place-items: center; background: var(--surface); color: var(--text-4); }
 .now__meta { min-width: 0; }
 .now__title { color: var(--text-1); font-size: var(--fs-15); font-weight: var(--fw-medium); }
