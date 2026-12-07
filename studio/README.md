@@ -106,6 +106,22 @@ npm run typecheck  :: vue-tsc --noEmit
 > 分轨/加层/续写需要 `.env` 里开着 `ACESTEP_ON_DEMAND_MODEL_LOAD=true`，
 > 否则带 base 的任务会被上游静默用 turbo 跑（见 `docs/studio/PITFALLS.md` N2）。
 
+## 导出（音频 / 信息 / LRC / 参数）
+
+作品行「更多」→「导出…」，分轨组则是右上角的下载图标 → 弹窗里勾选：
+
+| 勾选项 | 内容 |
+|---|---|
+| 音频文件 | 原始格式（mp3 / flac…） |
+| 歌曲信息 | 标题 / 描述 / 歌词 / BPM / 调性 / 时长 / Seed 等（`.info.json`） |
+| 歌词时间轴（LRC） | 模型在**生成时**算出的时间戳歌词（`.lrc`）；没有时该项置灰并说明原因 |
+| 可复现参数 | 完整提交参数（`.params.json`），可用于复现同一首歌 |
+
+一次打成一个 zip 下载；分轨组会把每条音轨单独放进去（`01-鼓.mp3`、`02-贝斯.mp3`…）。
+
+> LRC 是 ACE-Step 自带的歌词对齐能力（不依赖 5Hz LM），本机实测 base 模型上约 3/4 命中，
+> turbo 上明显更差；对不齐时宁可不给，也不会输出假时间轴。详见 `docs/studio/LRC.md`。
+
 ## 目录
 
 ```

@@ -105,6 +105,18 @@ export interface Track {
   /** 分轨结果：同一次提取的多条音轨共享 group_id，stem_name 是这条轨的音轨名 */
   group_id: string | null
   stem_name: StemName | null
+  /** 是否有歌词时间轴（LRC） */
+  has_lrc: boolean
+  /** LRC 纯文本地址；没有时为 null */
+  lrc_url: string | null
+}
+
+/** 导出内容勾选项 */
+export interface ExportOptions {
+  audio: boolean
+  info: boolean
+  params: boolean
+  lrc: boolean
 }
 
 /** 一个模型的可用性与能力（桥接层 /api/models） */

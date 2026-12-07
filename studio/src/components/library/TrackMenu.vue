@@ -16,6 +16,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { deleteCover, generateCover, uploadCover } from '@/api/cover'
 import { deleteTrack, updateTrack, type TrackPatch } from '@/api/library'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import ExportDialog from '@/components/library/ExportDialog.vue'
 import TrackInfoDialog from '@/components/library/TrackInfoDialog.vue'
 import AppIcon from '@/components/ui/AppIcon.vue'
 import { usePlayerStore } from '@/stores/player'
@@ -39,11 +40,12 @@ const busy = ref<'generate' | 'upload' | 'remove' | 'delete' | null>(null)
 const infoOpen = ref(false)
 const infoEditable = ref(true)
 const confirmOpen = ref(false)
+const exportOpen = ref(false)
 const saving = ref(false)
 
 const PANEL_WIDTH = 248
-/** 弹层大致高度：7 项 × 约 38px + 内边距，用于判断向上还是向下展开 */
-const PANEL_ESTIMATED_HEIGHT = 330
+/** 弹层大致高度：8 项 × 约 38px + 内边距，用于判断向上还是向下展开 */
+const PANEL_ESTIMATED_HEIGHT = 370
 
 /** 删除确认文案（含换行，ConfirmDialog 用 pre-line 渲染） */
 const deleteMessage = computed(
@@ -179,6 +181,12 @@ function askDelete(): void {
   close()
 }
 
+/** 打开「导出」弹窗（勾选音频 / 歌曲信息 / 参数 / LRC） */
+function openExport(): void {
+  exportOpen.value = true
+  close()
+}
+
 async function confirmDelete(): Promise<void> {
   if (busy.value !== null) return
   busy.value = 'delete'
@@ -262,6 +270,10 @@ async function confirmDelete(): Promise<void> {
               <AppIcon name="download" :size="16" />
               <span class="menu__text">下载</span>
             </button>
+            <button class="menu__item" type="button" role="menuitem" @click="openExport">
+              <AppIcon name="queue" :size="16" />
+              <span class="menu__text">导出…（含歌词时间轴）</span>
+            </button>
             <div class="menu__divider" role="separator" />
             <button class="menu__item menu__item--danger" type="button" role="menuitem" @click="askDelete">
               <AppIcon name="trash" :size="16" />
@@ -287,6 +299,14 @@ async function confirmDelete(): Promise<void> {
       :saving="saving"
       @save="saveInfo"
       @close="infoOpen = false"
+    />
+    <ExportDialog
+      :open="exportOpen"
+      kind="track"
+      :id="track.id"
+      :title="track.title"
+      :has-lrc="track.has_lrc"
+      @close="exportOpen = false"
     />
     <ConfirmDialog
       :open="confirmOpen"

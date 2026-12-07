@@ -8,6 +8,7 @@
 import { computed, ref } from 'vue'
 
 import AppIcon from '@/components/ui/AppIcon.vue'
+import ExportDialog from '@/components/library/ExportDialog.vue'
 import { usePlayerStore } from '@/stores/player'
 import { useUiStore } from '@/stores/ui'
 import { STEM_LABELS, type StemName, type Track } from '@/types'
@@ -19,6 +20,7 @@ const player = usePlayerStore()
 const ui = useUiStore()
 
 const expanded = ref(false)
+const exportOpen = ref(false)
 
 const first = computed(() => props.tracks[0])
 const succeeded = computed(() => props.tracks.filter((item) => item.status === 'succeeded'))
@@ -91,6 +93,16 @@ function download(track: Track): void {
         <p class="stem-group__caption">{{ first?.caption || '分轨' }}</p>
       </div>
 
+      <button
+        class="stem-group__export"
+        type="button"
+        aria-label="导出这组分轨"
+        title="导出这组分轨"
+        @click.stop="exportOpen = true"
+      >
+        <AppIcon name="download" :size="16" />
+      </button>
+
       <AppIcon
         name="chevron-down"
         :size="18"
@@ -98,7 +110,6 @@ function download(track: Track): void {
         :class="{ 'is-open': expanded }"
       />
     </header>
-
     <ul v-show="expanded" class="stems">
       <li v-for="track in tracks" :key="track.id" class="stems__row" :class="{ 'is-current': player.isCurrent(track.id) }">
         <button
@@ -128,6 +139,15 @@ function download(track: Track): void {
         </button>
       </li>
     </ul>
+
+    <ExportDialog
+      :open="exportOpen"
+      kind="group"
+      :id="first?.group_id ?? ''"
+      :title="`分轨 · ${stemLabels.join(' / ')}`"
+      :has-lrc="succeeded.some((item) => item.has_lrc)"
+      @close="exportOpen = false"
+    />
   </article>
 </template>
 
@@ -234,6 +254,21 @@ function download(track: Track): void {
 
 .stem-group__fold.is-open {
   transform: rotate(180deg);
+}
+
+.stem-group__export {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+  color: var(--text-3);
+}
+
+.stem-group__export:hover {
+  background: var(--surface-2);
+  color: var(--text-1);
 }
 
 .stems {

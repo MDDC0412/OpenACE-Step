@@ -35,6 +35,9 @@ export interface RawTrack {
   /** 分轨结果的分组 id 与音轨名 */
   group_id?: string | null
   stem_name?: string | null
+  /** 歌词时间轴 */
+  has_lrc?: boolean | null
+  lrc_url?: string | null
 }
 
 const MAX_TITLE = 24
@@ -114,5 +117,7 @@ export function toTrack(raw: RawTrack): Track {
     cover: coverIndex(raw.id),
     group_id: raw.group_id ?? null,
     stem_name: (raw.stem_name as StemName | null | undefined) ?? null,
+    has_lrc: Boolean(raw.has_lrc),
+    lrc_url: raw.lrc_url ?? null,
   }
 }
