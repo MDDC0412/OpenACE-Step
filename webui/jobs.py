@@ -73,6 +73,10 @@ class JobManager:
         """Return whether ``track_id`` still has work in flight."""
         return track_id in self._tasks or track_id in self._pending
 
+    def has_active(self) -> bool:
+        """Whether any generation is in flight (model switching must wait for it)."""
+        return bool(self._tasks) or bool(self._pending)
+
     def mark_pending(self, track_id: str) -> None:
         """Mark a sibling row as in-flight until it is stored or failed."""
         self._pending.add(track_id)

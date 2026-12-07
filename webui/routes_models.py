@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -23,6 +24,10 @@ MODEL_LABELS = {
     models.TURBO_MODEL: "ACE-Step v1.5 Turbo",
     models.BASE_MODEL: "ACE-Step v1.5 Base",
 }
+#: 有生成任务在跑时，最多等这么久再去切模型（超时就放弃这次预热）
+IDLE_WAIT_SECONDS = 180.0
+#: 已排队但还没真正开始的预热目标（等生成任务结束）
+_pending: str | None = None
 
 
 class WarmRequest(BaseModel):
@@ -40,7 +45,8 @@ def _view() -> dict:
     loaded = next((item["name"] for item in available if item.get("loaded")), None)
     return {
         "loaded": loaded,
-        "warming": models.is_warming(),
+        # 排队等生成结束也算「正在准备」，否则前端会以为切换已完成
+        "warming": models.is_warming() or _pending,
         "last_error": models.last_error(),
         "models": available,
     }
@@ -59,25 +65,51 @@ async def get_models(request: Request) -> dict:
 
 @router.post("/models/warm")
 async def warm_model(request: Request, body: WarmRequest) -> dict:
-    """在后台开始加载 ``model``；本接口立即返回，前端轮询 ``GET /api/models`` 看进度。"""
+    """在后台开始加载 ``model``；本接口立即返回，前端轮询 ``GET /api/models`` 看进度。
+
+    有生成任务在跑时不会立刻切，而是排队等任务结束后再切（避免打断生成）。
+    """
+    global _pending
     known = {item["name"] for item in models.available_models()}
     if body.model not in known:
         raise HTTPException(status_code=400, detail=f"没有这个模型：{body.model}")
-    if models.is_warming() == body.model:
+    if models.is_warming() == body.model or _pending == body.model:
         return {"warming": body.model, "started": False}
     task = getattr(request.app.state, "warm_task", None)
     if task is not None and not task.done():
         # 已经有一个切换在跑：不排队重复切换，让前端等它完成即可
-        return {"warming": models.is_warming(), "started": False}
+        return {"warming": models.is_warming() or _pending, "started": False}
+    _pending = body.model
     request.app.state.warm_task = asyncio.create_task(
-        _warm_in_background(request.app.state.client, body.model)
+        _warm_in_background(request.app.state, body.model)
     )
     return {"warming": body.model, "started": True}
 
 
-async def _warm_in_background(client, model: str) -> None:
-    """后台切换模型；失败只记日志与 last_error，不抛到事件循环。"""
+async def _wait_until_idle(jobs, timeout: float) -> bool:
+    """Wait for in-flight generations to finish; returns whether the queue is idle.
+
+    正在生成的 job 和 `/v1/init` 会碰同一个 handler，必须在生成结束后再切模型，
+    否则可能把正在跑的任务打断（P5 审查 high）。
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not jobs.has_active():
+            return True
+        await asyncio.sleep(0.5)
+    return False
+
+
+async def _warm_in_background(app_state, model: str) -> None:
+    """后台切换模型：先等生成任务结束；失败只记日志与 last_error。"""
+    global _pending
     try:
-        await models.warm(client, model)
+        idle = await _wait_until_idle(app_state.jobs, IDLE_WAIT_SECONDS)
+        if not idle:
+            logger.info("有生成任务一直在跑，跳过本次预热 %s", model)
+            return
+        await models.warm(app_state.client, model)
     except Exception as exc:  # noqa: BLE001 - 后台任务不能把异常抛给 asyncio
         logger.warning("后台预热 %s 失败：%s", model, exc)
+    finally:
+        _pending = None

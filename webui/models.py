@@ -33,16 +33,18 @@ FALLBACK_TASKS: dict[str, tuple[str, ...]] = {
 
 #: 清单元数据缓存多久（秒）；切换模型后会主动失效
 CACHE_TTL = 60.0
+#: 「从未缓存」的哨兵：用 -inf 而不是 0，因为 time.monotonic() 的零点不确定
+_NEVER = float("-inf")
 
 _lock = asyncio.Lock()
-_cache: dict[str, Any] = {"at": 0.0, "data": None}
+_cache: dict[str, Any] = {"at": _NEVER, "data": None}
 _warming: str | None = None
 _last_error: str | None = None
 
 
 def invalidate() -> None:
     """Drop the cached inventory (called after a model switch)."""
-    _cache["at"] = 0.0
+    _cache["at"] = _NEVER
 
 
 async def inventory(client: AceStepClient, *, force: bool = False) -> dict:

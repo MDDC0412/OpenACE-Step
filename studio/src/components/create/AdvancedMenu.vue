@@ -43,12 +43,48 @@ function place(): void {
 
 function toggle(): void {
   open.value = !open.value
-  if (open.value) void nextTick(place)
+  if (open.value) {
+    void nextTick(() => {
+      place()
+      // 菜单 Teleport 到 body，Tab 顺序在文档末尾：打开后直接把焦点送进去
+      focusItem(0)
+    })
+  }
+}
+
+/** 在菜单项之间移动焦点（offset 为相对位移，0 表示第一项） */
+function focusItem(offset: number): void {
+  const items = Array.from(
+    panel.value?.querySelectorAll<HTMLButtonElement>('.advanced__item') ?? [],
+  )
+  if (items.length === 0) return
+  if (offset === 0) {
+    items[0].focus()
+    return
+  }
+  const index = items.indexOf(document.activeElement as HTMLButtonElement)
+  const next = (index + offset + items.length) % items.length
+  items[next].focus()
+}
+
+function onMenuKeydown(event: KeyboardEvent): void {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    focusItem(1)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    focusItem(-1)
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    open.value = false
+    trigger.value?.focus()
+  }
 }
 
 function select(value: string): void {
   emit('select', value)
   open.value = false
+  trigger.value?.focus()
 }
 
 function onPointerDown(event: PointerEvent): void {
@@ -98,6 +134,7 @@ onBeforeUnmount(() => {
         class="advanced__menu"
         role="menu"
         :style="{ top: position.top + 'px', left: position.left + 'px' }"
+        @keydown="onMenuKeydown"
       >
         <li v-for="option in options" :key="option.value" role="none">
           <button

@@ -33,7 +33,8 @@ const stemLabels = computed(() =>
 const summary = computed(() => {
   const total = props.tracks.length
   if (running.value) return `${succeeded.value.length}/${total} 完成`
-  if (failed.value.length) return `${failed.value.length} 条失败`
+  if (failed.value.length === total) return '全部失败'
+  if (failed.value.length) return `${succeeded.value.length}/${total} 完成 · ${failed.value.length} 失败`
   return `${total} 条音轨`
 })
 const duration = computed(() => {

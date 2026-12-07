@@ -14,7 +14,6 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from webui import stems, store, tasks
-from webui.client import BackendError
 from webui.schemas import GenerateRequest, serialize_track
 
 logger = logging.getLogger("webui.extract")
@@ -70,7 +69,7 @@ async def extract(request: Request, body: ExtractRequest) -> dict:
     for (stem_name, payload), track_id in zip(payloads, track_ids):
         try:
             await jobs.submit(track_id, payload)
-        except BackendError as exc:
+        except Exception as exc:  # noqa: BLE001 - 单条失败不能连坐其它音轨
             logger.warning("提交分轨 %s 失败：%s", stem_name, exc)
             await asyncio.to_thread(
                 store.update_track, settings.db_path, track_id,

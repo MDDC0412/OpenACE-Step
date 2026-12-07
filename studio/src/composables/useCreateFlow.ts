@@ -17,7 +17,7 @@ import { fetchHealth } from '@/api/library'
 import { isLlmUnavailable, polishInspiration } from '@/api/llm'
 import { useLibraryStore } from '@/stores/library'
 import { useUiStore } from '@/stores/ui'
-import { CREATE_MODES, type CreateMode, type GeneratePayload, type ModelOption, type PolishResult, type Track } from '@/types'
+import { CREATE_MODES, type CreateMode, type GeneratePayload, type PolishResult, type Track } from '@/types'
 
 export type FlowStage =
   | 'idle'
@@ -29,14 +29,9 @@ export type FlowStage =
   | 'failed'
 
 /**
- * 模型下拉选项：`''` = 自动（按任务类型挑）。
- * 本机 6GB 只有 2B 的 turbo / base 两个模型，切换约 9 秒，见 `stores/models.ts`。
+ * 模型下拉的选项由 `CreateView` 依据 `stores/models.ts` 动态生成（含权重是否存在），
+ * 这里不再维护第二份列表，避免「界面能选但实际没有」的漂移。
  */
-export const MODELS: ModelOption[] = [
-  { value: '', label: '自动（按任务）', available: true, hint: '生成用 turbo，分轨/加层用 base' },
-  { value: 'acestep-v15-turbo', label: 'v1.5 Turbo', available: true, hint: '生成 / 翻唱 / 重绘 · 快' },
-  { value: 'acestep-v15-base', label: 'v1.5 Base', available: true, hint: '分轨 / 加层 / 续写 · 慢' },
-]
 
 /** 默认时长（秒），与桥接层下限一致 */
 const DEFAULT_DURATION = 30

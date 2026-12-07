@@ -14,6 +14,9 @@ import { STEM_LABELS, STEM_NAMES, type AudioAsset, type GeneratePayload, type St
 
 const props = defineProps<{ mode: 'lego' | 'complete' }>()
 
+/** base 是非蒸馏模型，步数太少会糊；与分轨的默认值保持一致 */
+const BASE_STEPS = 32
+
 const source = ref<AudioAsset | null>(null)
 const caption = ref('')
 const track = ref<StemName>('bass')
@@ -25,6 +28,8 @@ const payload = computed<GeneratePayload>(() => ({
   task_type: props.mode,
   src_asset_id: source.value?.id ?? null,
   track_name: props.mode === 'lego' ? track.value : null,
+  // 加层/续写跑在 base（非蒸馏）模型上，8 步会糊；与分轨保持一致的 32 步
+  inference_steps: BASE_STEPS,
 }))
 
 const problem = computed<string | null>(() => {

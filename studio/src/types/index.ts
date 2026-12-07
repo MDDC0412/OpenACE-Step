@@ -22,13 +22,13 @@ export const CREATE_MODES = [
   'complete',
 ] as const
 
-/** 主分段展示的四个模式（顺序即界面顺序） */
-export const PRIMARY_MODES = ['inspiration', 'custom', 'cover', 'repaint'] as const
-/** 「高级」菜单里的三个模式（需要 base 模型） */
-export const ADVANCED_MODES = ['extract', 'lego', 'complete'] as const
-
 /** 创作模式：灵感 / 自定义 / 翻唱 / 重绘 / 分轨 / 加层 / 续写 */
 export type CreateMode = (typeof CREATE_MODES)[number]
+
+/** 主分段展示的四个模式（顺序即界面顺序）；类型约束保证不会漏进 CREATE_MODES */
+export const PRIMARY_MODES: readonly CreateMode[] = ['inspiration', 'custom', 'cover', 'repaint']
+/** 「高级」菜单里的三个模式（需要 base 模型） */
+export const ADVANCED_MODES: readonly CreateMode[] = ['extract', 'lego', 'complete']
 
 /** 生成任务类型：与桥接层 task_type 对齐 */
 export type TaskType = 'text2music' | 'cover' | 'repaint' | 'extract' | 'lego' | 'complete'

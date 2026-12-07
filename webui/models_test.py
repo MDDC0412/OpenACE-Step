@@ -13,7 +13,7 @@ class TestNormalize(unittest.TestCase):
     """上游清单 → 桥接层形状。"""
 
     def tearDown(self) -> None:
-        models._cache.update(at=0.0, data=None)
+        models._cache.update(at=float("-inf"), data=None)
 
     def test_normalize_reads_loaded_and_tasks(self) -> None:
         """is_loaded / supported_task_types 都要带出来。"""
@@ -43,7 +43,7 @@ class TestCapabilities(unittest.TestCase):
     """能力查询：先看缓存，再看静态兜底。"""
 
     def tearDown(self) -> None:
-        models._cache.update(at=0.0, data=None)
+        models._cache.update(at=float("-inf"), data=None)
 
     def test_fallback_when_cache_empty(self) -> None:
         """没有缓存时用静态表：turbo 不能 extract，base 可以。"""
@@ -69,7 +69,7 @@ class TestWarm(unittest.TestCase):
     """切换模型：串行、失败留痕、成功后清缓存。"""
 
     def tearDown(self) -> None:
-        models._cache.update(at=0.0, data=None)
+        models._cache.update(at=float("-inf"), data=None)
 
     def test_warm_calls_backend_and_invalidates(self) -> None:
         """切换成功要调用 /v1/init，并把旧清单缓存作废。"""
@@ -82,7 +82,7 @@ class TestWarm(unittest.TestCase):
         client.init_model.assert_awaited_once_with(models.BASE_MODEL)
         self.assertEqual(result["loaded_model"], models.BASE_MODEL)
         # 缓存只被「标记过期」，旧值留作接口失败时的兜底
-        self.assertEqual(models._cache["at"], 0.0)
+        self.assertEqual(models._cache["at"], float("-inf"))
         self.assertIsNone(models.is_warming())
 
     def test_warm_records_error(self) -> None:

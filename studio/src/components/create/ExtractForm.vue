@@ -43,6 +43,9 @@ const problem = computed<string | null>(() => {
 const doneCount = computed(
   () => groupTracks.value.filter((item) => item.status === 'succeeded').length,
 )
+const failedCount = computed(
+  () => groupTracks.value.filter((item) => item.status === 'failed').length,
+)
 const allDone = computed(
   () =>
     groupTracks.value.length > 0 &&
@@ -160,7 +163,10 @@ defineExpose({ problem, submit, submitting })
           <AppIcon v-if="track.status === 'succeeded'" name="check" :size="14" class="result__icon" />
         </li>
       </ul>
-      <p v-if="allDone" class="hint">全部完成，可在右侧作品库的「分轨结果」里逐条试听与下载。</p>
+      <p v-if="allDone && failedCount" class="hint">
+        有 {{ failedCount }} 条失败，其余已完成；失败的可以在作品库里删掉重提。
+      </p>
+      <p v-else-if="allDone" class="hint">全部完成，可在右侧作品库的「分轨结果」里逐条试听与下载。</p>
     </section>
 
     <p class="footnote">分轨用的是 base 模型：第一次用需要切换模型（约 9 秒），之后再分轨就不用了。</p>

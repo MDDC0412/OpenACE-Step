@@ -111,16 +111,23 @@ const modelOptions = computed<ModelOption[]>(() => [
   },
 ])
 
-/** 这一轮真正要用的模型：显式选择优先，否则按任务类型推断 */
-const targetModel = computed(() => model.value || (isAdvancedMode.value ? BASE_MODEL : TURBO_MODEL))
+/**
+ * 这一轮真正要用的模型：
+ * 高级功能（分轨/加层/续写）**固定用 base** —— 即使下拉里选了 turbo 也不会用它，
+ * 否则会先白切一次 turbo、提交时又切回 base（审查发现的抖动来源）。
+ */
+const targetModel = computed(() =>
+  isAdvancedMode.value ? BASE_MODEL : model.value || TURBO_MODEL,
+)
 
 /** 需要 base 但机器上没有权重时，提前把话说清楚 */
 const missingBase = computed(() => isAdvancedMode.value && !models.has(BASE_MODEL) && !models.loading)
 
 /** 模型切换状态提示（切换约 9 秒，提前开始切换后这里通常一闪而过） */
 const warmingLabel = computed(() => {
-  if (!models.warming) return ''
-  return `正在准备 ${models.warming.replace('acestep-v15-', '')} 模型…`
+  const target = models.warming
+  if (!target) return ''
+  return `正在准备 ${target.replace('acestep-v15-', '')} 模型…`
 })
 
 const extractBusy = ref(false)
@@ -151,18 +158,26 @@ const showLlmHint = computed(
 /**
  * 切页签/换模型时：还没提交就把模型切换放到后台，尽量让用户感觉不到等待。
  * 加 700ms 防抖：来回点几个页签时不会连续触发两次 9 秒的模型切换。
+ * 生成进行中先不切（桥接层也会拒绝，但少发一次请求更干净），等任务结束再补。
  */
 let warmTimer: ReturnType<typeof setTimeout> | null = null
-watch(
-  [() => mode.value, () => model.value],
-  () => {
-    if (warmTimer !== null) clearTimeout(warmTimer)
-    warmTimer = setTimeout(() => {
-      warmTimer = null
-      void models.ensure(targetModel.value)
-    }, 700)
-  },
-)
+function scheduleWarm(delay: number): void {
+  if (warmTimer !== null) clearTimeout(warmTimer)
+  warmTimer = setTimeout(() => {
+    warmTimer = null
+    void models.ensure(targetModel.value)
+  }, delay)
+}
+
+watch([() => mode.value, () => model.value], () => {
+  if (buttonBusy.value) return
+  scheduleWarm(700)
+})
+
+// 生成结束后，如果当前页签需要的模型还没加载，这时再补一次预热
+watch(buttonBusy, (busyNow) => {
+  if (!busyNow) scheduleWarm(300)
+})
 
 onBeforeUnmount(() => {
   if (warmTimer !== null) clearTimeout(warmTimer)
@@ -245,6 +260,9 @@ function onExtractClick(): void {
     <p v-if="missingBase" class="create__hint">
       高级功能需要 base 模型，但本机 checkpoints 里还没有它（约 4.6GB）。
       先按 HANDOFF-P5 §10 的说明下载，下载完成后这里会自动可用。
+    </p>
+    <p v-else-if="models.error" class="create__hint create__hint--error">
+      模型切换失败：{{ models.error }}（生成仍会按任务自动重试一次）
     </p>
 
     <div v-show="mode === 'inspiration'" class="create__body">
@@ -468,6 +486,10 @@ function onExtractClick(): void {
   background: var(--surface-2);
   color: var(--text-2);
   font-size: var(--fs-11);
+}
+
+.create__hint--error {
+  color: var(--danger);
 }
 
 .create__hint-link {

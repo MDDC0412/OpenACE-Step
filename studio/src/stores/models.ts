@@ -20,13 +20,16 @@ export const useModelsStore = defineStore('models', () => {
   const state = ref<ModelsState | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  /** 因为「别的模型正在切」而被推迟的目标：等当前切换结束后自动补上 */
+  const pending = ref<string | null>(null)
   let timer: ReturnType<typeof setInterval> | null = null
   let errorAt = 0
+  /** 防止轮询重叠：上一次 /api/models 还没回来就不再发 */
+  let refreshing = false
 
   const models = computed<ModelInfo[]>(() => state.value?.models ?? [])
   const loaded = computed(() => state.value?.loaded ?? null)
   const warming = computed(() => state.value?.warming ?? null)
-  const busy = computed(() => Boolean(warming.value))
 
   /** 某个模型是否在本机有权重（没有就不该出现在下拉里） */
   function has(name: string): boolean {
@@ -49,8 +52,10 @@ export const useModelsStore = defineStore('models', () => {
     }, POLL_INTERVAL_MS)
   }
 
-  /** 读一次状态；`settle` 模式顺带清掉过期的切换错误 */
+  /** 读一次状态；顺带处理「排队中的预热目标」 */
   async function refresh(): Promise<void> {
+    if (refreshing) return
+    refreshing = true
     loading.value = true
     try {
       const next = await fetchModels()
@@ -61,9 +66,16 @@ export const useModelsStore = defineStore('models', () => {
       } else if (error.value && Date.now() - errorAt > ERROR_TTL_MS) {
         error.value = null
       }
+      // 切换结束后，把被推迟的目标补上（否则用户快速切页签时 base 永远不会被提前加载）
+      if (!next.warming && pending.value) {
+        if (next.loaded === pending.value) pending.value = null
+        else void ensure(pending.value)
+      }
     } catch (err) {
       error.value = err instanceof Error ? err.message : '读取模型状态失败'
+      errorAt = Date.now()
     } finally {
+      refreshing = false
       loading.value = false
     }
   }
@@ -80,7 +92,8 @@ export const useModelsStore = defineStore('models', () => {
       return
     }
     if (warming.value) {
-      // 正在切别的模型：等它切完再看，不排队重复切换
+      // 正在切别的模型：记下来，等它切完再补
+      pending.value = model
       startPolling()
       return
     }
@@ -102,5 +115,8 @@ export const useModelsStore = defineStore('models', () => {
     await ensure(model)
   }
 
-  return { state, models, loaded, warming, busy, loading, error, has, refresh, ensure, initialize }
+  return {
+    state, models, loaded, warming, loading, error, pending,
+    has, refresh, ensure, initialize,
+  }
 })
